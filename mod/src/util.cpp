@@ -122,6 +122,17 @@ uint64_t Fnv1a64(const void* p, size_t n) {
 }
 
 // ---------------- IAT ----------------
+// Write one import slot and check that the value is really there. Import slots are data, so if the page cannot be
+// made writable and executable at once (some Linux setups under Proton refuse that), plain read/write is enough.
+bool Iat_Set(void** slot, void* value) {
+    DWORD old, tmp;
+    if (!VirtualProtect(slot, sizeof(void*), PAGE_EXECUTE_READWRITE, &old) &&
+        !VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old)) return false;
+    *slot = value;
+    VirtualProtect(slot, sizeof(void*), old, &tmp);
+    return *slot == value;
+}
+
 void* Iat_Hook(const char* dll, const char* func, void* hook, void*** slotOut) {
     unsigned char* base = (unsigned char*)GetModuleHandleA(nullptr);
     IMAGE_DOS_HEADER* dos = (IMAGE_DOS_HEADER*)base;
@@ -138,7 +149,10 @@ void* Iat_Hook(const char* dll, const char* func, void* hook, void*** slotOut) {
             if (strcmp((const char*)ibn->Name, func) != 0) continue;
             void** slot = (void**)&slots->u1.Function;
             void* orig = *slot;
-            Mem_Write((uint32_t)(uintptr_t)slot, &hook, sizeof(hook));
+            if (!Iat_Set(slot, hook)) {
+                Log("import slot %p for %s could not be written (error %lu)", (void*)slot, func, GetLastError());
+                return nullptr;
+            }
             if (slotOut) *slotOut = slot;
             return orig;
         }
@@ -147,5 +161,5 @@ void* Iat_Hook(const char* dll, const char* func, void* hook, void*** slotOut) {
 }
 
 void Iat_Restore(void** slot, void* orig) {
-    if (slot && orig) Mem_Write((uint32_t)(uintptr_t)slot, &orig, sizeof(orig));
+    if (slot && orig) Iat_Set(slot, orig);
 }

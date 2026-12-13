@@ -107,6 +107,7 @@ void Guard_Start();
 // Replace the exe's import slot for dll!func. Returns the previous pointer (nullptr if not found).
 void* Iat_Hook(const char* dll, const char* func, void* hook, void*** slotOut);
 void Iat_Restore(void** slot, void* orig);
+bool Iat_Set(void** slot, void* value);
 void Light_SlaveAdd(uint32_t entref, int lc);   // lc.cpp: makelightslave on player lc's light
 void ClDvar_ClientWrite(uint32_t dvar);           // lc.cpp: client-script dvars, one value per player
 void ClDvar_ServerWrote(uint32_t dvar);

@@ -26,9 +26,13 @@ static EntryHook s_eh[] = {
     {"GetCommandLineA", (void*)H_GetCommandLineA, nullptr, nullptr},
 };
 static volatile LONG s_started = 0;
+static CRITICAL_SECTION s_ehLock;      // the entry hooks' slots: ModStart restores them, EntryWatch re-installs them
+static volatile LONG s_ehNotes = 0;
 
 static void ModStart(const char* via) {
+    EnterCriticalSection(&s_ehLock);
     for (auto& e : s_eh) Iat_Restore(e.slot, e.orig);
+    LeaveCriticalSection(&s_ehLock);
     Log("game code ready; taking over via %s (main thread %lu)", via, GetCurrentThreadId());
 
     uint64_t h = Fnv1a64((void*)T6_TEXT_VA, T6_TEXT_SIZE);
@@ -57,8 +61,50 @@ static bool EntryUnpacked() {
 
 static void TryStart(const char* via) {
     if (s_started) return;
-    if (!EntryUnpacked()) return;   // Steam's startup code has not unpacked the game yet
+    if (!EntryUnpacked()) {         // Steam's startup code has not unpacked the game yet
+        if (InterlockedIncrement(&s_ehNotes) <= 6) {   // the first few, for the log: what the entry point looks like
+            MEMORY_BASIC_INFORMATION mbi;
+            memset(&mbi, 0, sizeof(mbi));
+            VirtualQuery((void*)T6_ENTRY_VA, &mbi, sizeof(mbi));
+            unsigned char b[sizeof(T6_ENTRY_BYTES)] = {0};
+            if (Mem_Readable((void*)T6_ENTRY_VA, sizeof(b))) memcpy(b, (void*)T6_ENTRY_VA, sizeof(b));
+            Log("entry hook %s called, game code not ready yet (state %lX protect %lX, bytes %02X %02X %02X %02X %02X %02X)",
+                via, mbi.State, mbi.Protect, b[0], b[1], b[2], b[3], b[4], b[5]);
+        }
+        return;
+    }
     if (InterlockedExchange(&s_started, 1) == 0) ModStart(via);
+}
+
+// Until the mod has started: put an entry hook back if something replaced it after DllMain (seen as "mod loads, no
+// split-screen" under Proton), and say so in the log if the game code is ready but no hook was ever called.
+static DWORD WINAPI EntryWatch(void*) {
+    DWORD t0 = GetTickCount(), ready = 0;
+    int notes = 0;
+    bool said = false;
+    while (!s_started && GetTickCount() - t0 < 120000) {
+        EnterCriticalSection(&s_ehLock);
+        if (!s_started) {
+            for (auto& e : s_eh) {
+                if (!e.slot || !e.orig) continue;
+                void* cur = *e.slot;
+                if (cur == e.hook) continue;
+                bool ok = Iat_Set(e.slot, e.hook);
+                if (ok) e.orig = cur;
+                if (notes++ < 12) Log("entry hook %s was replaced (slot held %p): %s", e.func, cur, ok ? "installed again" : "could NOT be installed again");
+            }
+        }
+        LeaveCriticalSection(&s_ehLock);
+        if (!said && !s_started && EntryUnpacked()) {
+            if (!ready) ready = GetTickCount();
+            else if (GetTickCount() - ready > 3000) {
+                Log("game code is ready but no entry hook was called: mod inactive (no split-screen)");
+                said = true;
+            }
+        }
+        Sleep(1);
+    }
+    return 0;
 }
 
 static void WINAPI H_GetSystemTimeAsFileTime(LPFILETIME ft) {
@@ -339,11 +385,16 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void*) {
         return TRUE;
     }
     int hooked = 0;
+    InitializeCriticalSection(&s_ehLock);
     for (auto& e : s_eh) {
         e.orig = Iat_Hook("KERNEL32.dll", e.func, e.hook, &e.slot);
-        Log("entry hook %-24s %s (slot %p)", e.func, e.orig ? "installed" : "NOT FOUND", e.slot);
+        Log("entry hook %-24s %s (slot %p, was %p)", e.func, e.orig ? "installed" : "NOT INSTALLED", e.slot, e.orig);
         if (e.orig) hooked++;
     }
     if (!hooked) Log("no entry hooks could be installed: mod inactive");
+    else {
+        HANDLE h = CreateThread(nullptr, 0, EntryWatch, nullptr, 0, nullptr);
+        if (h) CloseHandle(h);
+    }
     return TRUE;
 }
