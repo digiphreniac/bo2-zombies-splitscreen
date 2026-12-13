@@ -1,0 +1,72 @@
+# Builds the release zip and publishes a GitHub release when a version tag is pushed.
+#   git tag v0.1.0 && git push origin v0.1.0
+# The tagged commit must be on main. The zip is built from the repository alone (the mod DLL from mod/src, the
+# compiled script that is checked in, the installer scripts): nothing from the game is needed or used.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'
+
+permissions:
+  contents: write
+
+env:
+  # The compiler the mod is developed with (llvm-mingw, i686 target). Pinned by version and checksum.
+  LLVM_MINGW: llvm-mingw-20261202-ucrt-x86_64
+  LLVM_MINGW_TAG: '20261202'
+  LLVM_MINGW_SHA256: 89853ceeae5863c9e69b13576d0da910b586aff5b250a3a4c2951cd71b497158
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tag must be on main
+        shell: bash
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag $GITHUB_REF_NAME ($GITHUB_SHA) is not on main. No release built."
+            exit 1
+          fi
+
+      - name: Version from the tag
+        shell: bash
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Get the compiler
+        shell: bash
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/llvm-mingw.zip" \
+            "https://github.com/mstorsjo/llvm-mingw/releases/download/$LLVM_MINGW_TAG/$LLVM_MINGW.zip"
+          echo "$LLVM_MINGW_SHA256 *$RUNNER_TEMP/llvm-mingw.zip" | sha256sum -c -
+          7z x -y -o"$RUNNER_TEMP" "$RUNNER_TEMP/llvm-mingw.zip" > /dev/null
+          test -x "$RUNNER_TEMP/$LLVM_MINGW/bin/i686-w64-mingw32-clang++.exe"
+
+      - name: Build the mod DLL
+        shell: bash
+        run: |
+          export CXX="$RUNNER_TEMP/$LLVM_MINGW/bin/i686-w64-mingw32-clang++.exe"
+          bash mod/build_mingw.sh
+
+      - name: Build the zip
+        shell: pwsh
+        run: ./tools/package.ps1 -Version $env:VERSION
+
+      - name: Publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip="dist/bo2-zombies-splitscreen-$VERSION.zip"
+          test -f "$zip"
+          sha256sum "$zip"
+          pre=""
+          case "$VERSION" in *-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" "$zip" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes $pre

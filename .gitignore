@@ -1,0 +1,14 @@
+# build output
+mod/out/
+dist/
+# local install record and anything the game or mod writes
+windows/install-location.txt
+*.log
+*.dmp
+t6mod_shots*/
+t6mod_profile_*.bin
+
+# exclude game files
+*.exe
+*.ff
+*.iwd

@@ -1,0 +1,1608 @@
+{
+ "_doc": "Patch table for t6mod: every change the mod makes to the running game, with the original bytes it expects at each address (the mod refuses to patch anything that does not match). src/patches_gen.h is generated from this table and checked in. kind=bytes: write 'new'. kind=call: rewrite the E8 rel32 at addr to call the named hook in the DLL (which must call 'orig' itself). kind=splice: replace 'old' with 'prefix' bytes, a call to the hook, and NOPs.",
+ "build": {
+  "exe": "t6zm.exe",
+  "text_va": "0x401000",
+  "entry_va": "0xA2BCFC",
+  "entry_bytes": "E8 FB 0F 01 00 E9"
+ },
+ "patches": [
+  {
+   "name": "selftest_noop",
+   "feature": "selftest",
+   "kind": "bytes",
+   "addr": "0x8AD070",
+   "old": "C3",
+   "new": "C3",
+   "desc": "Rewrites Stub_Nop's 'ret' with itself. Proves the patch engine ran; changes no behaviour."
+  },
+  {
+   "name": "cmd_init_hook",
+   "feature": "commands",
+   "kind": "call",
+   "addr": "0x6C8A19",
+   "old": "E8 82 4E FF FF",
+   "orig": "0x6BD8A0",
+   "hook": "Hook_CmdInit",
+   "desc": "Com_Init's call to Cmd_Init. The hook runs Cmd_Init, then registers the mod's console commands (t6mod_dump)."
+  },
+  {
+   "name": "script_import_stub",
+   "feature": "scriptstubs",
+   "kind": "call",
+   "addr": "0x7E1EE7",
+   "old": "E8 F4 E9 FF FF",
+   "orig": "0x7E08E0",
+   "hook": "Hook_ScrLinkImport",
+   "desc": "The GSC linker's call to its script-function import resolver. If an import can't be resolved (offline, the zombies _globallogic.gsc that normally comes with the online FFOTD is missing), link it to the engine's own default stub function instead of failing the map load."
+  },
+  {
+   "name": "gpad_update_hook",
+   "feature": "pads",
+   "kind": "call",
+   "addr": "0x77D204",
+   "old": "E8 17 F6 FF FF",
+   "orig": "0x77C820",
+   "hook": "Hook_GPadUpdate",
+   "desc": "The frame input function's (0x77D200) call to GPad_UpdateState, which polls pad 0 only. The hook runs it, then polls pads 1..pad_count-1 into the relocated gpad_states slots (Phase 5). Nothing reads those slots yet."
+  },
+  {
+   "name": "in_frame_hook",
+   "feature": "lc",
+   "kind": "jmp",
+   "addr": "0x77D86B",
+   "old": "E9 90 F9 FF FF",
+   "orig": "0x77D200",
+   "hook": "Hook_InFrame",
+   "desc": "IN_Frame's tail jump to the frame input function (pads -> key/axis events for controller 0). The hook runs it, then once more inside Ctx_Set(lc) for every joined local client, so that client's pad events go to it."
+  },
+  {
+   "name": "cl_frame_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x6C713D",
+   "old": "E8 8E AB E8 FF",
+   "orig": "0x551CD0",
+   "hook": "Hook_ClFrame",
+   "desc": "Com_Frame's call to CL_Frame(0, msec) (the console loop over local clients is folded to client 0). The hook runs it, then for every local client lc that is connecting or connected: Ctx_Set(lc), read its loopback packets, CL_Frame(0, msec), Ctx_Set(0)."
+  },
+  {
+   "name": "cgame_render_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x55C438",
+   "old": "E8 D3 EA FF FF",
+   "orig": "0x55AF10",
+   "hook": "Hook_CGameRendering",
+   "desc": "SCR_UpdateFrame's per-viewport call to CL_CGameRendering (lc in eax). Client 0 as before; client lc >= 1 is drawn inside Ctx_Set(lc) as client 0, only once it is in the game (state 10)."
+  },
+  {
+   "name": "viewport_count_active_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x55C3B1",
+   "old": "E8 5A 9E 40 00",
+   "orig": "0x966210",
+   "hook": "Hook_ClientActiveInGame",
+   "desc": "SCR_UpdateFrame's viewport count loop: CL_IsLocalClientActive(lc), then it adds 1 if client 0's state is 'in game' (the per-client state read is folded to client 0). The hook also requires client lc itself to be in the game."
+  },
+  {
+   "name": "mlight_share_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x409813",
+   "old": "E8 58 E1 04 00",
+   "orig": "0x457970",
+   "hook": "Hook_MLightLookup",
+   "desc": "Model lighting slot lookup for scene DObjs (0x409780 -> 0x457970). Every local player kept its own slot for the same model, and on TranZit idle zombies / players were black in views 2-4 (lit in view 1). With mlight_share=1 a model at exactly the position of one looked up in the last 2 frames reuses that slot: one slot per model for all views. mlight_log=1 logs the lookups."
+  },
+  {
+   "name": "mlight_share_hook2",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x40999E",
+   "old": "E8 CD DF 04 00",
+   "orig": "0x457970",
+   "hook": "Hook_MLightLookup",
+   "desc": "Model lighting slot lookup from scene XModels (0x409910): same as mlight_share_hook (slot sharing across views, refill of slots whose lighting data never arrived)."
+  },
+  {
+   "name": "mlight_share_hook3",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x409B9C",
+   "old": "E8 CF DD 04 00",
+   "orig": "0x457970",
+   "hook": "Hook_MLightLookup",
+   "desc": "Model lighting slot lookup from dynamic entities, e.g. physics chairs (0x409AB0): same as mlight_share_hook (slot sharing across views, refill of slots whose lighting data never arrived)."
+  },
+  {
+   "name": "mlight_share_hook4",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x429E62",
+   "old": "E8 09 DB 02 00",
+   "orig": "0x457970",
+   "hook": "Hook_MLightLookup",
+   "desc": "Model lighting slot lookup from 0x429D30: same as mlight_share_hook (slot sharing across views, refill of slots whose lighting data never arrived)."
+  },
+  {
+   "name": "mlight_share_hook5",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x8754E8",
+   "old": "E8 83 24 BE FF",
+   "orig": "0x457970",
+   "hook": "Hook_MLightLookup",
+   "desc": "Model lighting slot lookup from 0x8754C0: same as mlight_share_hook (slot sharing across views, refill of slots whose lighting data never arrived)."
+  },
+  {
+   "name": "dobj_surfs_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4098B3",
+   "old": "E8 18 8F 00 00",
+   "orig": "0x4127D0",
+   "hook": "Hook_DObjSurfs",
+   "desc": "Diagnosis (mlight_log): R_AddDObjSurfacesCamera (0x4127D0) for scene DObjs; logs whether the model's surface record (+0x6C) lies in the current front-end data."
+  },
+  {
+   "name": "fov_per_client_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4A0E62",
+   "old": "E8 29 51 2B 00",
+   "orig": "0x755F90",
+   "hook": "Hook_FovRead",
+   "desc": "The FOV calculation's read of cg_fov (0x4A0E30). cg_fov is one dvar for all local players, and a player whose camera goes third person (spectating in third person) makes the game set it to cg_fov_default_thirdperson (0x4CD5E0 / 0x4CD670): every other player's first-person view got the wide third-person FOV. The hook answers per player from that player's own cg third-person flags (cg +0x4809C / +0x4812C), as the game's rule does."
+  },
+  {
+   "name": "lui_init_frontend_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x935074",
+   "old": "E8 E7 11 03 00",
+   "orig": "0x966260",
+   "hook": "Hook_LuiInitFrontend",
+   "desc": "LUI init (0x935060(frontend)) asks 0x966260 'no local client is connecting or in a game' before it switches LUI to the front end (UIRootFull, flag 0xF70EA8). At the end of a split-screen match it runs in the same frame as the server shutdown, before the mod drops clients 2-4, so the answer was 'a game is running': the lobby opened on player 1's in-game root and the screen stayed black. The hook decides on player 1 alone (players 2-4 are never in a match without player 1)."
+  },
+  {
+   "name": "viewport_draw_active_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x55C428",
+   "old": "E8 E3 9D 40 00",
+   "orig": "0x966210",
+   "hook": "Hook_ClientActiveInGame",
+   "desc": "The same for SCR_UpdateFrame's draw loop, so a viewport is drawn (and the next one started) only for clients in the game."
+  },
+  {
+   "name": "cg_init_first_client_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4D9693",
+   "old": "E8 98 CB 48 00",
+   "orig": "0x966230",
+   "hook": "Hook_CgInitIsFirstClient",
+   "desc": "CG_Init's 'is this the first local client' (0x966230: lc == 0) before it runs the client scripts' main (registers client fields; a second run is a fatal error). Inside a client lc context lc reads 0, so the hook also checks the real client."
+  },
+  {
+   "name": "fx_vm_spawn_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x5C544A",
+   "old": "E8 41 F4 FF FF",
+   "orig": "0x5C4890",
+   "hook": "Hook_FxSpawnBolted",
+   "desc": "FX spawn (0x5C4890) from the bolted-effect spawn 0x5C52E0. Records which client context spawned an effect bolted to the view model (DObj 0x700)."
+  },
+  {
+   "name": "fx_vm_spawn_hook_5C4EB2",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x5C4EB2",
+   "old": "E8 D9 F9 FF FF",
+   "orig": "0x5C4890",
+   "hook": "Hook_FxSpawnBolted",
+   "desc": "Another caller of the FX spawn 0x5C4890 (same hook as fx_vm_spawn_hook): view-model flashes spawned here leaked into the other views."
+  },
+  {
+   "name": "fx_vm_spawn_hook_5C4FAE",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x5C4FAE",
+   "old": "E8 DD F8 FF FF",
+   "orig": "0x5C4890",
+   "hook": "Hook_FxSpawnBolted",
+   "desc": "Another caller of the FX spawn 0x5C4890 (same hook as fx_vm_spawn_hook): view-model flashes spawned here leaked into the other views."
+  },
+  {
+   "name": "fx_vm_spawn_hook_5C504E",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x5C504E",
+   "old": "E8 3D F8 FF FF",
+   "orig": "0x5C4890",
+   "hook": "Hook_FxSpawnBolted",
+   "desc": "Another caller of the FX spawn 0x5C4890 (same hook as fx_vm_spawn_hook): view-model flashes spawned here leaked into the other views."
+  },
+  {
+   "name": "fx_vm_spawn_hook_5C553A",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x5C553A",
+   "old": "E8 51 F3 FF FF",
+   "orig": "0x5C4890",
+   "hook": "Hook_FxSpawnBolted",
+   "desc": "Another caller of the FX spawn 0x5C4890 (same hook as fx_vm_spawn_hook): view-model flashes spawned here leaked into the other views."
+  },
+  {
+   "name": "fx_vm_spawn_hook_5C52C5",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x5C52C5",
+   "old": "E8 C6 F5 FF FF",
+   "orig": "0x5C4890",
+   "hook": "Hook_FxSpawnBolted",
+   "desc": "Another caller of the FX spawn 0x5C4890 (same hook as fx_vm_spawn_hook): view-model flashes spawned here leaked into the other views."
+  },
+  {
+   "name": "fx_vm_spawn_hook_5C4F11",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x5C4F11",
+   "old": "E8 7A F9 FF FF",
+   "orig": "0x5C4890",
+   "hook": "Hook_FxSpawnBolted",
+   "desc": "Another caller of the FX spawn 0x5C4890 (same hook as fx_vm_spawn_hook): view-model flashes spawned here leaked into the other views."
+  },
+  {
+   "name": "fx_vm_spawn_hook_5C50EF",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x5C50EF",
+   "old": "E8 9C F7 FF FF",
+   "orig": "0x5C4890",
+   "hook": "Hook_FxSpawnBolted",
+   "desc": "Another caller of the FX spawn 0x5C4890 (same hook as fx_vm_spawn_hook): view-model flashes spawned here leaked into the other views."
+  },
+  {
+   "name": "fx_vm_spawn_hook_5C6101",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x5C6101",
+   "old": "E8 8A E7 FF FF",
+   "orig": "0x5C4890",
+   "hook": "Hook_FxSpawnBolted",
+   "desc": "Another caller of the FX spawn 0x5C4890 (same hook as fx_vm_spawn_hook): view-model flashes spawned here leaked into the other views."
+  },
+  {
+   "name": "fx_vm_bolt_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x5C93E5",
+   "old": "E8 46 62 19 00",
+   "orig": "0x75F630",
+   "hook": "Hook_FxBoltPos",
+   "desc": "The bolted-effect update's frame combine (0x5C9290 -> 0x75F630). For a view-model effect another client spawned, moves it far below the map in this context, so a muzzle flash shows only on its owner's gun."
+  },
+  {
+   "name": "fx_rewind_smoke_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4D6B61",
+   "old": "E8 1A 4C 0F 00",
+   "orig": "0x5CB780",
+   "hook": "Hook_FxRewind",
+   "desc": "FX_RewindTo (0x5CB780) from the smoke-grenade restart (0x4D6AF0), which a client's first snapshot runs. All clients share the one FX system; a joining client's rewind to its own (earlier) time stopped effects that are not restarted, such as player 1's wall-buy chalk drawings. The hook skips it inside a client lc context (lc > 0)."
+  },
+  {
+   "name": "fx_rewind_frame_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x525355",
+   "old": "E8 26 64 0A 00",
+   "orig": "0x5CB780",
+   "hook": "Hook_FxRewind",
+   "desc": "The same FX_RewindTo call in CG_DrawActiveFrame (cg frametime < 0)."
+  },
+  {
+   "name": "loading_screen_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x43D0F0",
+   "old": "E8 DB F4 11 00",
+   "orig": "0x55C5D0",
+   "hook": "Hook_LoadingScreenUpdate",
+   "desc": "The loading-screen thread's loop (0x43CF30: while loading, SCR_UpdateScreen). It runs while the main thread loads, which for a second client is inside Ctx_Set(lc): the hook skips the update while the main thread holds the context lock."
+  },
+  {
+   "name": "lui_error_msg_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x9291D8",
+   "old": "E8 93 3E F8 FF",
+   "orig": "0x8AD070",
+   "hook": "Hook_LuiErrorMsg",
+   "desc": "The LUI (Lua UI) error handler 0x9291A0 passes the Lua error text to a stubbed print. The hook logs it to t6mod.log (first 100)."
+  },
+  {
+   "name": "lui_error_report_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x9291F2",
+   "old": "E8 59 CC E2 FF",
+   "orig": "0x755E50",
+   "hook": "Hook_LuiErrorReport",
+   "desc": "The same handler's Dvar_GetBool(lui_error_report): true turns any Lua error into a fatal Com_Error (EXE_UI_ERROR). The hook returns false when lui_errors_fatal=0 (default) so a Lua error in a second client's UI only logs."
+  },
+  {
+   "name": "lui_draw_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x55B036",
+   "old": "E8 75 95 3D 00",
+   "orig": "0x9345B0",
+   "hook": "Hook_LuiDraw",
+   "desc": "CL_CGameRendering's call to the LUI update for the client (0x9345B0). Inside client k's context it runs only if k has its own LUI root (lui_per_client), with the full-screen owner hidden so UIRootFull is updated by client 0 only; client 0 as before."
+  },
+  {
+   "name": "lui_event_hook",
+   "feature": "lc",
+   "kind": "splice",
+   "addr": "0x930360",
+   "old": "56 8B 74 24 10",
+   "prefix": "",
+   "hook": "Hook_LuiEventEntry",
+   "desc": "Entry of the LUI event start 0x930360(rootName, event, L) (LUI.roots[name]:processEvent). The hook logs root and event per client context with lui_event_log=1 (diagnosis of the per-player HUD roots), then runs the replaced push esi / mov esi,[esp+10h]."
+  },
+  {
+   "name": "lui_draw2_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x55B03C",
+   "old": "E8 7F 65 3D 00",
+   "orig": "0x9315C0",
+   "hook": "Hook_LuiDraw2",
+   "desc": "CL_CGameRendering's call to the LUI draw for the client (0x9315C0: own root, then UIRootFull full screen for the owner). Inside client k's context: only with its own LUI root, and without the full-screen root (drawn by client 0)."
+  },
+  {
+   "name": "viewport_end_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x55C467",
+   "old": "E8 94 03 EC FF",
+   "orig": "0x41C800",
+   "hook": "Hook_ViewportEnd",
+   "desc": "SCR_UpdateFrame's end-of-viewport call between split-screen views (R_EndFrame-like 0x41C800(first)). The frame's last view is preceded by 0x41EB80 (end-of-list command, rewind the command buffer); this mid-frame end was not, so the first view's command buffer grew every frame until it overflowed. The hook runs 0x41EB80 first, like the final end."
+  },
+  {
+   "name": "viewport_clear_hook",
+   "feature": "lc",
+   "kind": "splice",
+   "addr": "0x424141",
+   "old": "8B 11 8D 74 24 20 56 50 8B 82 C8 00 00 00 51 FF D0",
+   "prefix": "8D 74 24 20 56 50 51",
+   "hook": "Hook_ClearBacking",
+   "desc": "The scene setup's ID3D11DeviceContext::ClearRenderTargetView(ctx, rtv, r_viewportBackingColor) (vtable +0xC8), which clears the whole target before a view is drawn. With split-screen views the second view's clear erased the first. The hook (stdcall, same arguments) clears only for the first submission of a frame (frame flags bit 0) unless vp_clear_mode=0."
+  },
+  {
+   "name": "lui_setviewport_hook_a",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x93D51F",
+   "old": "E8 BC 58 BE FF",
+   "orig": "0x522DE0",
+   "hook": "Hook_LuiSetViewport",
+   "desc": "LUI_CoD_LuaCall_SetViewport's call to CG_UpdateViewport(lc, index, count, layout) with the engine's client count (1), which made client 0 full screen again. While two or more views are in the game the mod owns the view rectangles and the hook ignores the call."
+  },
+  {
+   "name": "lui_setviewport_hook_b",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x93D5FB",
+   "old": "E8 E0 57 BE FF",
+   "orig": "0x522DE0",
+   "hook": "Hook_LuiSetViewport",
+   "desc": "LUI_CoD_LuaCall_SetViewport's call to CG_UpdateViewport(lc, index, count, layout) with the engine's client count (1), which made client 0 full screen again. While two or more views are in the game the mod owns the view rectangles and the hook ignores the call."
+  },
+  {
+   "name": "frame_end_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x55C520",
+   "old": "E8 DB 02 EC FF",
+   "orig": "0x41C800",
+   "hook": "Hook_FrameEnd",
+   "desc": "SCR_UpdateFrame's last end call 0x41C800(3 - more_than_one_view). When viewport_end_hook merged the views into one submission (vp_end_mode=3, default) this end must also begin the frame (bit 0)."
+  },
+  {
+   "name": "present_hook",
+   "feature": "lc",
+   "kind": "splice",
+   "addr": "0x43C36C",
+   "old": "8B 10 6A 00 51 50 8B 42 20 FF D0",
+   "prefix": "6A 00 51 50",
+   "hook": "Hook_Present",
+   "desc": "The frame present's IDXGISwapChain::Present(swapchain, sync, flags) (vtable +0x20). The hook (stdcall, same arguments) saves the backbuffer to t6mod_shots\bbNNN.png when t6mod_shot asked for it, then presents."
+  },
+  {
+   "name": "rb_2d_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x43CE1E",
+   "old": "E8 5D FD FF FF",
+   "orig": "0x43CB80",
+   "hook": "Hook_Rb2D",
+   "desc": "The render thread's call to the frame's 2D stage (0x43CB80). Split-screen compositor (compose.cpp): before it, the submission's full-screen 3D image is scaled into the view's rectangle of a composite texture and copied back to the backbuffer; after it, the backbuffer (now with the view's HUD) becomes the composite."
+  },
+  {
+   "name": "rb_2d_hook_inline",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x41C924",
+   "old": "E8 57 02 02 00",
+   "orig": "0x43CB80",
+   "hook": "Hook_Rb2D",
+   "desc": "The same call in the single-threaded renderer path (0x41C800)."
+  },
+  {
+   "name": "sv_ping_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x6ECCA2",
+   "old": "E8 69 F1 FF FF",
+   "orig": "0x6EBE10",
+   "hook": "Hook_SvCalcPings",
+   "desc": "SV_CalcPings (0x6EBE10: client ping = average snapshot ack delay, +0x2F9F8 of each 0x4E180 client). Split-screen players are all on this machine, but the mod's local clients 1-3 showed about 900 on the end scoreboard. With lobby players in the match the hook reports their ping as player 1's (sv_local_ping=1)."
+  },
+  {
+   "name": "letterbox_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x425960",
+   "old": "E8 5B E6 FF FF",
+   "orig": "0x423FC0",
+   "hook": "Hook_Letterbox",
+   "desc": "The 2D stage's letterbox for a single view smaller than the screen (clear + quad of the resolved scene into the view rectangle, which lands wrong on PC). Skipped while the compositor is on (vp_compose=1)."
+  },
+  {
+   "name": "views_late_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x43CBAC",
+   "old": "E8 8F 8D FE FF",
+   "orig": "0x425940",
+   "hook": "Hook_ViewsLate",
+   "desc": "The 2D stage's per-view late pass (letterbox + 0x424980 per view). Debug: compose_rawshot>=2 saves the backbuffer after it; compose_skip_late=1 skips it."
+  },
+  {
+   "name": "view_list_hook1",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x424AD3",
+   "old": "E8 F8 72 00 00",
+   "orig": "0x42BDD0",
+   "hook": "Hook_ViewList1",
+   "desc": "Debug (view_list_skip bitmask): skip one of the per-view 2D lists drawn by 0x424980."
+  },
+  {
+   "name": "view_list_hook2",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x424AE3",
+   "old": "E8 78 C0 01 00",
+   "orig": "0x440B60",
+   "hook": "Hook_ViewList2",
+   "desc": "Debug (view_list_skip bitmask): skip one of the per-view 2D lists drawn by 0x424980."
+  },
+  {
+   "name": "view_list_hook3",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x424AFE",
+   "old": "E8 7D 7A 01 00",
+   "orig": "0x43C580",
+   "hook": "Hook_ViewList4",
+   "desc": "Debug (view_list_skip bitmask): skip one of the per-view 2D lists drawn by 0x424980."
+  },
+  {
+   "name": "stretchpic_log_hook1",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x41D09A",
+   "old": "E8 81 FE FF FF",
+   "orig": "0x41CF20",
+   "hook": "Hook_StretchPicLog",
+   "desc": "Debug (stretchpic_log=1): logs view-sized 2D pictures (material name, rect, colour)."
+  },
+  {
+   "name": "stretchpic_log_hook2",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x545CC8",
+   "old": "E8 53 72 ED FF",
+   "orig": "0x41CF20",
+   "hook": "Hook_StretchPicLog",
+   "desc": "Debug (stretchpic_log=1): logs view-sized 2D pictures (material name, rect, colour)."
+  },
+  {
+   "name": "stretchpic_log_hook3",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x545E7C",
+   "old": "E8 9F 70 ED FF",
+   "orig": "0x41CF20",
+   "hook": "Hook_StretchPicLog",
+   "desc": "Debug (stretchpic_log=1): logs view-sized 2D pictures (material name, rect, colour)."
+  },
+  {
+   "name": "input_unfocused",
+   "feature": "unfocused",
+   "kind": "bytes",
+   "addr": "0x77D869",
+   "old": "75 05",
+   "new": "90 90",
+   "desc": "Test only (feature_unfocused=1): IN_Frame skips the pad/keyboard frame unless the game window is the foreground window. Unattended test runs have no focus, so this lets injected pad states (fake_pad_mask) through."
+  },
+  {
+   "name": "physdbg_body_reset",
+   "feature": "physdbg",
+   "kind": "call",
+   "addr": "0x8CC667",
+   "old": "E8 64 FF FF FF",
+   "orig": "0x8CC5D0",
+   "hook": "Hook_PhysBodyReset",
+   "desc": "Debug: log the client physics world's body removal (0x8CC5D0, thiscall world, key) for a client's pmove."
+  },
+  {
+   "name": "physdbg_pmove_body",
+   "feature": "physdbg",
+   "kind": "call",
+   "addr": "0x8C802B",
+   "old": "E8 80 46 00 00",
+   "orig": "0x8CC6B0",
+   "hook": "Hook_PhysPmoveBody",
+   "desc": "Debug: log Pmove's get-or-create of its physics character body (key = pmove pointer, server flag)."
+  },
+  {
+   "name": "predict_sync_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4EDC0F",
+   "old": "E8 3C 82 26 00",
+   "orig": "0x755E50",
+   "hook": "Hook_PredictSync",
+   "desc": "CG_PredictPlayerState's Dvar_GetBool(g_synchronousClients): true skips client-side prediction (Pmove) and interpolates the snapshot player state instead. The hook returns true inside a client lc>=1 context when lc_predict=0 (default): the client physics world's character bodies are shared by all local clients and a second predicting client crashed in the physics query."
+  },
+  {
+   "name": "com_error_ctx_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x6C3995",
+   "old": "E8 16 3B 09 00",
+   "orig": "0x7574B0",
+   "hook": "Hook_ComErrorEnter",
+   "desc": "First call in Com_Error (0x6C3990). A Com_Error raised while the main thread is inside a client lc>=1 context longjmps out of it; the hook switches back to context 0 first so the error handling runs on client 0's real state."
+  },
+  {
+   "name": "cgame_shutdown_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x550B33",
+   "old": "E8 D8 4B FF FF",
+   "orig": "0x545710",
+   "hook": "Hook_ShutdownCGame",
+   "desc": "Call of CL_ShutdownCGame (0x545710, client 0 only: CG_Shutdown(0) 0x4D9810, flags &= ~0x30). The hook first runs CG_Shutdown inside each joined client's context; without it their cgame state (script objects ~8500 MT buckets per game) leaked until MT_AllocIndex failed after 3 games."
+  },
+  {
+   "name": "cgame_shutdown_hook2",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x552F08",
+   "old": "E8 03 28 FF FF",
+   "orig": "0x545710",
+   "hook": "Hook_ShutdownCGame",
+   "desc": "Call of CL_ShutdownCGame (0x545710, client 0 only: CG_Shutdown(0) 0x4D9810, flags &= ~0x30). The hook first runs CG_Shutdown inside each joined client's context; without it their cgame state (script objects ~8500 MT buckets per game) leaked until MT_AllocIndex failed after 3 games."
+  },
+  {
+   "name": "cgame_shutdown_hook3",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x553C8A",
+   "old": "E8 81 1A FF FF",
+   "orig": "0x545710",
+   "hook": "Hook_ShutdownCGame",
+   "desc": "Call of CL_ShutdownCGame (0x545710, client 0 only: CG_Shutdown(0) 0x4D9810, flags &= ~0x30). The hook first runs CG_Shutdown inside each joined client's context; without it their cgame state (script objects ~8500 MT buckets per game) leaked until MT_AllocIndex failed after 3 games."
+  },
+  {
+   "name": "skin_cache_size_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x546876",
+   "old": "E8 45 8B EF FF",
+   "orig": "0x43F3C0",
+   "hook": "Hook_SkinCacheInit",
+   "desc": "R_InitSkinnedCache(skinnedVerts asset): the two GPU skinned-vertex caches are sized from the asset's vertex count (+4) and filled once per frame by every view. Each split view skins all its visible models again, so the hook passes a copy with the count scaled by skin_cache_scale (default max_local_clients); otherwise viewmodels and players of later views fail to allocate (FAILED to allocate skin verts)."
+  },
+  {
+   "name": "skin_cache_size_hook2",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x6EAC2D",
+   "old": "E8 8E 47 D5 FF",
+   "orig": "0x43F3C0",
+   "hook": "Hook_SkinCacheInit",
+   "desc": "R_InitSkinnedCache(skinnedVerts asset): the two GPU skinned-vertex caches are sized from the asset's vertex count (+4) and filled once per frame by every view. Each split view skins all its visible models again, so the hook passes a copy with the count scaled by skin_cache_scale (default max_local_clients); otherwise viewmodels and players of later views fail to allocate (FAILED to allocate skin verts)."
+  },
+  {
+   "name": "postfx_view_quad_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x461A7B",
+   "old": "E8 80 22 FD FF",
+   "orig": "0x433D00",
+   "hook": "Hook_PostFxViewQuad",
+   "desc": "Post-effect quad in the view's rectangle (0x433D00(material, viewInfo): quad at 0,0 sized viewInfo+0x168/+0x16C, UVs from the view rect +0x160). Used by the flame, revive/downed and other screen effects of the post chain (0x460530). On PC every 3D view is rendered full screen and the compositor shrinks it afterwards, so this quad landed as a view-sized copy in the top-left corner of the view ('inset glitch'). While the compositor is on, the hook draws the full-screen variant 0x433C60(material) instead."
+  },
+  {
+   "name": "postfx_view_quad_hook2",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x461B03",
+   "old": "E8 F8 21 FD FF",
+   "orig": "0x433D00",
+   "hook": "Hook_PostFxViewQuad",
+   "desc": "Post-effect quad in the view's rectangle (0x433D00(material, viewInfo): quad at 0,0 sized viewInfo+0x168/+0x16C, UVs from the view rect +0x160). Used by the flame, revive/downed and other screen effects of the post chain (0x460530). On PC every 3D view is rendered full screen and the compositor shrinks it afterwards, so this quad landed as a view-sized copy in the top-left corner of the view ('inset glitch'). While the compositor is on, the hook draws the full-screen variant 0x433C60(material) instead."
+  },
+  {
+   "name": "postfx_view_quad_hook3",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x46240B",
+   "old": "E8 F0 18 FD FF",
+   "orig": "0x433D00",
+   "hook": "Hook_PostFxViewQuad",
+   "desc": "Post-effect quad in the view's rectangle (0x433D00(material, viewInfo): quad at 0,0 sized viewInfo+0x168/+0x16C, UVs from the view rect +0x160). Used by the flame, revive/downed and other screen effects of the post chain (0x460530). On PC every 3D view is rendered full screen and the compositor shrinks it afterwards, so this quad landed as a view-sized copy in the top-left corner of the view ('inset glitch'). While the compositor is on, the hook draws the full-screen variant 0x433C60(material) instead."
+  },
+  {
+   "name": "postfx_view_quad_hook4",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x462736",
+   "old": "E8 C5 15 FD FF",
+   "orig": "0x433D00",
+   "hook": "Hook_PostFxViewQuad",
+   "desc": "Post-effect quad in the view's rectangle (0x433D00(material, viewInfo): quad at 0,0 sized viewInfo+0x168/+0x16C, UVs from the view rect +0x160). Used by the flame, revive/downed and other screen effects of the post chain (0x460530). On PC every 3D view is rendered full screen and the compositor shrinks it afterwards, so this quad landed as a view-sized copy in the top-left corner of the view ('inset glitch'). While the compositor is on, the hook draws the full-screen variant 0x433C60(material) instead."
+  },
+  {
+   "name": "postfx_view_quad_hook5",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x462A66",
+   "old": "E8 95 12 FD FF",
+   "orig": "0x433D00",
+   "hook": "Hook_PostFxViewQuad",
+   "desc": "Post-effect quad in the view's rectangle (0x433D00(material, viewInfo): quad at 0,0 sized viewInfo+0x168/+0x16C, UVs from the view rect +0x160). Used by the flame, revive/downed and other screen effects of the post chain (0x460530). On PC every 3D view is rendered full screen and the compositor shrinks it afterwards, so this quad landed as a view-sized copy in the top-left corner of the view ('inset glitch'). While the compositor is on, the hook draws the full-screen variant 0x433C60(material) instead."
+  },
+  {
+   "name": "postfx_view_quad_hook6",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x462CD9",
+   "old": "E8 22 10 FD FF",
+   "orig": "0x433D00",
+   "hook": "Hook_PostFxViewQuad",
+   "desc": "Post-effect quad in the view's rectangle (0x433D00(material, viewInfo): quad at 0,0 sized viewInfo+0x168/+0x16C, UVs from the view rect +0x160). Used by the flame, revive/downed and other screen effects of the post chain (0x460530). On PC every 3D view is rendered full screen and the compositor shrinks it afterwards, so this quad landed as a view-sized copy in the top-left corner of the view ('inset glitch'). While the compositor is on, the hook draws the full-screen variant 0x433C60(material) instead."
+  },
+  {
+   "name": "postfx_view_quad_hook7",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x463CB3",
+   "old": "E8 48 00 FD FF",
+   "orig": "0x433D00",
+   "hook": "Hook_PostFxViewQuad",
+   "desc": "Post-effect quad in the view's rectangle (0x433D00(material, viewInfo): quad at 0,0 sized viewInfo+0x168/+0x16C, UVs from the view rect +0x160). Used by the flame, revive/downed and other screen effects of the post chain (0x460530). On PC every 3D view is rendered full screen and the compositor shrinks it afterwards, so this quad landed as a view-sized copy in the top-left corner of the view ('inset glitch'). While the compositor is on, the hook draws the full-screen variant 0x433C60(material) instead."
+  },
+  {
+   "name": "lui_root_rect_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x931A54",
+   "old": "E8 A7 FD FF FF",
+   "orig": "0x931800",
+   "hook": "Hook_LuiRootRect",
+   "desc": "Client 0's LUI root (0x931800(root, x0, y0, x1, y1)) was the view's size in units of a 720-high screen (1280x360 for a top/bottom view), and the Lua HUD fitted its 1280x720 layout into that height: half size, in the middle. The hook scales the rectangle to 720 units high (2560x720), same shape, which matches the safe area GetUserSafeAreaForController reports for the view; with the update_safe_area event the mod sends after a split change, the HUD reaches the view's edges (lui_wide_root=1)."
+  },
+  {
+   "name": "lui_safearea_hook",
+   "feature": "lc",
+   "kind": "push",
+   "addr": "0x949B34",
+   "old": "68 C0 86 93 00",
+   "orig": "0x9386C0",
+   "hook": "Hook_LuiSafeArea",
+   "desc": "Registers our wrapper as LUI's GetUserSafeAreaForController (0x9386C0). While split it divides the pushed safe area by lui_split_scale_pct/100, matching the smaller root from lui_root_rect_hook, so player 1's HUD is drawn larger (default 1.4x)."
+  },
+  {
+   "name": "issplitscreen_hook_gsc",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x631537",
+   "old": "E8 44 DB 23 00",
+   "orig": "0x86F080",
+   "hook": "Hook_IsSplitscreen",
+   "desc": "GSC builtin issplitscreen() (0x631520) asks 0x86F080, which on PC is a shared 'return false' stub (on PS3 the same check, 0x644bc0, is 'more than one active local client'). The hook returns true with 2+ local players in the game, so the shipped scripts take their console split-screen paths (level.splitscreen: game over / survived text size, announcer, HUD messages)."
+  },
+  {
+   "name": "issplitscreen_hook_csc",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4F98C0",
+   "old": "E8 BB 57 37 00",
+   "orig": "0x86F080",
+   "hook": "Hook_IsSplitscreenCsc",
+   "desc": "Client script builtin issplitscreen() (0x4F98C0): same as issplitscreen_hook_gsc for the client scripts (_fx, _audio, _lights, zm_transit*)."
+  },
+  {
+   "name": "lobby_draw_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x55C4C9",
+   "old": "E8 F2 94 FE FF",
+   "orig": "0x5459C0",
+   "hook": "Hook_LobbyDraw",
+   "desc": "SCR_UpdateFrame's call to 0x5459C0, after the menus are drawn. The hook draws the lobby list at the main menu (players 2-4 press A to join, B to leave; START begins with launch_on_start=1) with R_AddCmdDrawText (0x41D380)."
+  },
+  {
+   "name": "expected_players_hook1",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x61C32A",
+   "old": "E8 41 15 1D 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_ExpectedAddInt",
+   "desc": "GSC getnumexpectedplayers() (0x61C300) result. The hook reports 1 + the players who joined in the lobby, so _zm.gsc waits for all of them before round 1 and does not set solo_game."
+  },
+  {
+   "name": "lua_controller_out",
+   "feature": "lc",
+   "kind": "splice",
+   "addr": "0x92CE40",
+   "old": "8B 4C 24 0C 8B 41 24",
+   "prefix": "",
+   "hook": "Hook_LuaIntParam",
+   "desc": "Entry of the LUI int event parameter 0x92CE40(name, value, L). During a split pause, inside client k's context the \"controller\" parameter is k's real controller instead of 0, so the one Lua state sees each player's menu as its own controller's (as on the console)."
+  },
+  {
+   "name": "lua_controller_in",
+   "feature": "lc",
+   "kind": "splice",
+   "addr": "0x6BE5F0",
+   "old": "8B 54 24 04 33 C9",
+   "prefix": "",
+   "hook": "Hook_CtrlToClient",
+   "desc": "Entry of controller -> local client 0x6BE5F0 (Lua Engine.* bindings). Inside client k's context its own controller is 0 to the game; the real one (from Lua, see lua_controller_out) is mapped back to 0."
+  },
+  {
+   "name": "profile_ctrl_map",
+   "feature": "lc",
+   "kind": "splice",
+   "addr": "0x671C10",
+   "old": "83 FE FF 7E 6D",
+   "prefix": "",
+   "hook": "Hook_ProfileLookup",
+   "desc": "Entry of the profile setting lookup 0x671C10 (esi = setting, eax = controller; every profile get/set goes through it). Inside client k's context the real controller k (from the Lua UI, see lua_controller_out) is mapped to 0, which is k's own relocated profile slot there."
+  },
+  {
+   "name": "cmd_exec_log",
+   "feature": "lc",
+   "kind": "splice",
+   "addr": "0x6BCC30",
+   "old": "53 8B 5C 24 08",
+   "prefix": "",
+   "hook": "Hook_CmdExecLog",
+   "desc": "Entry of the single-command executor 0x6BCC30 (every console command, also Lua Engine.Exec). cmd_log=1 (debug) logs the command text."
+  },
+  {
+   "name": "lua_bind_wrap",
+   "feature": "lc",
+   "kind": "splice",
+   "addr": "0x9485E0",
+   "old": "53 55 8B 6C 24 0C",
+   "prefix": "",
+   "hook": "Hook_LuaBindRegister",
+   "desc": "Entry of the Lua Engine.* binding registration 0x9485E0(name, function). lua_bind_log=1 (debug) wraps each function in a thunk that logs its calls (first 2 of each, every call of names containing lua_bind_match)."
+  },
+  {
+   "name": "first_snapshot_gate",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x54709B",
+   "old": "E8 A0 FB FF FF",
+   "orig": "0x546C40",
+   "hook": "Hook_FirstSnapGate",
+   "desc": "CL_SetCGameTime's first-snapshot call (0x546C40: state PRIMED -> ACTIVE). join_together=1 holds every lobby player at PRIMED (loading screen) until all are, so the match starts with all views at once, as on the console."
+  },
+  {
+   "name": "expected_players_hook2",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x61C339",
+   "old": "E8 32 15 1D 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_ExpectedAddInt",
+   "desc": "Same as expected_players_hook1 (another return path)."
+  },
+  {
+   "name": "expected_players_hook3",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x61C372",
+   "old": "E8 F9 14 1D 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_ExpectedAddInt",
+   "desc": "Same as expected_players_hook1 (another return path)."
+  },
+  {
+   "name": "issplitscreen_player_hook",
+   "feature": "lc",
+   "kind": "splice",
+   "addr": "0x5E675C",
+   "old": "80 BC 10 88 02 04 00 00",
+   "prefix": "",
+   "hook": "Hook_IsSplitscreenPlayer",
+   "desc": "Player method self issplitscreen() (0x5E66F0) tests a per-client server flag (client +0x40288; PS3 +0x40286) that nothing on PC writes. The splice replaces that cmp with the same comparison against the mod's 'split screen now' byte, so every player counts as a split-screen client with 2+ local players (game over text, downed text position)."
+  },
+  {
+   "name": "rb_3d_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x43CE07",
+   "old": "E8 24 F8 FF FF",
+   "orig": "0x43C630",
+   "hook": "Hook_Rb3D",
+   "desc": "The render thread's call to the 3D stage (0x43C630). Split-screen: uploads the model lighting patches that the frame begin (0x43BB60, only for a submission flagged 1) would have uploaded; see Hook_Rb3D (lc.cpp)."
+  },
+  {
+   "name": "rb_3d_hook_inline",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x41C918",
+   "old": "E8 13 FD 01 00",
+   "orig": "0x43C630",
+   "hook": "Hook_Rb3D",
+   "desc": "The single-threaded submission's call to the 3D stage (0x43C630). Split-screen: uploads the model lighting patches that the frame begin (0x43BB60, only for a submission flagged 1) would have uploaded; see Hook_Rb3D (lc.cpp)."
+  },
+  {
+   "name": "ik_get_hook1",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x7C8088",
+   "old": "E8 E3 FE FF FF",
+   "orig": "0x7C7F70",
+   "hook": "Hook_IkGetState",
+   "desc": "IK state lookup 0x7C7F70 (player feet / weapon hand). ik_log=1: logs states moving or shared between the views' DObjs."
+  },
+  {
+   "name": "ik_get_hook2",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x7C8A0B",
+   "old": "E8 60 F5 FF FF",
+   "orig": "0x7C7F70",
+   "hook": "Hook_IkGetState",
+   "desc": "IK state lookup 0x7C7F70 (player feet / weapon hand). ik_log=1: logs states moving or shared between the views' DObjs."
+  },
+  {
+   "name": "ik_get_hook3",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x7CA0BD",
+   "old": "E8 AE DE FF FF",
+   "orig": "0x7C7F70",
+   "hook": "Hook_IkGetState",
+   "desc": "IK state lookup 0x7C7F70 (player feet / weapon hand). ik_log=1: logs states moving or shared between the views' DObjs."
+  },
+  {
+   "name": "ik_get_hook4",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x7CA1FD",
+   "old": "E8 6E DD FF FF",
+   "orig": "0x7C7F70",
+   "hook": "Hook_IkGetState",
+   "desc": "IK state lookup 0x7C7F70 (player feet / weapon hand). ik_log=1: logs states moving or shared between the views' DObjs."
+  },
+  {
+   "name": "ik_get_hook5",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x7C9ACA",
+   "old": "E8 A1 E4 FF FF",
+   "orig": "0x7C7F70",
+   "hook": "Hook_IkGetState",
+   "desc": "IK state lookup 0x7C7F70 (player feet / weapon hand). ik_log=1: logs states moving or shared between the views' DObjs."
+  },
+  {
+   "name": "ik_frame_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x525433",
+   "old": "E8 C8 22 2A 00",
+   "orig": "0x7C7700",
+   "hook": "Hook_IkFrame",
+   "desc": "Each player's per-frame IK update (0x7C7700(time, localClientNum, 0)) from 0x5251D0: passthrough plus the ik_log state dumps (diagnosis)."
+  },
+  {
+   "name": "ik_solve_hook1",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x78349C",
+   "old": "E8 CF 6B 04 00",
+   "orig": "0x7CA070",
+   "hook": "Hook_IkSolve",
+   "desc": "IK solve per DObj (0x7CA070) from the skeleton jobs. ik_repair=1: a player IK state holding impossible pose data is reported as not applied (the arm keeps the animation pose instead of being pulled out sideways). ik_log=1: counts per DObj."
+  },
+  {
+   "name": "ik_solve_hook2",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x786703",
+   "old": "E8 68 39 04 00",
+   "orig": "0x7CA070",
+   "hook": "Hook_IkSolve",
+   "desc": "IK solve per DObj (0x7CA070) from the skeleton jobs. ik_repair=1: a player IK state holding impossible pose data is reported as not applied (the arm keeps the animation pose instead of being pulled out sideways). ik_log=1: counts per DObj."
+  },
+  {
+   "name": "ik_solve_hook3",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x787040",
+   "old": "E8 2B 30 04 00",
+   "orig": "0x7CA070",
+   "hook": "Hook_IkSolve",
+   "desc": "IK solve per DObj (0x7CA070) from the skeleton jobs. ik_repair=1: a player IK state holding impossible pose data is reported as not applied (the arm keeps the animation pose instead of being pulled out sideways). ik_log=1: counts per DObj."
+  },
+  {
+   "name": "cl_disconnect_hook1",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x552EDF",
+   "old": "E8 0C 35 00 00",
+   "orig": "0x5563F0",
+   "hook": "Hook_ClDisconnect",
+   "desc": "CL_Disconnect call site: logs the client, call site, context and client states (diagnosis of mid-match drops)."
+  },
+  {
+   "name": "cl_disconnect_hook2",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x6C7ED8",
+   "old": "E8 13 E5 E8 FF",
+   "orig": "0x5563F0",
+   "hook": "Hook_ClDisconnect",
+   "desc": "CL_Disconnect call site: logs the client, call site, context and client states (diagnosis of mid-match drops)."
+  },
+  {
+   "name": "cl_disconnect_hook3",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x6C8047",
+   "old": "E8 A4 E3 E8 FF",
+   "orig": "0x5563F0",
+   "hook": "Hook_ClDisconnect",
+   "desc": "CL_Disconnect call site: logs the client, call site, context and client states (diagnosis of mid-match drops)."
+  },
+  {
+   "name": "cl_disconnect_hook4",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x83EA56",
+   "old": "E8 95 79 D1 FF",
+   "orig": "0x5563F0",
+   "hook": "Hook_ClDisconnect",
+   "desc": "CL_Disconnect call site: logs the client, call site, context and client states (diagnosis of mid-match drops)."
+  },
+  {
+   "name": "cl_disconnect_hook5",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x966558",
+   "old": "E8 93 FE BE FF",
+   "orig": "0x5563F0",
+   "hook": "Hook_ClDisconnect",
+   "desc": "CL_Disconnect call site: logs the client, call site, context and client states (diagnosis of mid-match drops)."
+  },
+  {
+   "name": "cl_disconnect_hook6",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x553E0A",
+   "old": "E8 E1 25 00 00",
+   "orig": "0x5563F0",
+   "hook": "Hook_ClDisconnect",
+   "desc": "CL_Disconnect call site: logs the client, call site, context and client states (diagnosis of mid-match drops)."
+  },
+  {
+   "name": "cl_disconnect_hook7",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x54F5EB",
+   "old": "E8 00 6E 00 00",
+   "orig": "0x5563F0",
+   "hook": "Hook_ClDisconnect",
+   "desc": "CL_Disconnect call site: logs the client, call site, context and client states (diagnosis of mid-match drops)."
+  },
+  {
+   "name": "cl_disconnect_hook8",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x9664CE",
+   "old": "E8 1D FF BE FF",
+   "orig": "0x5563F0",
+   "hook": "Hook_ClDisconnect",
+   "desc": "CL_Disconnect call site: logs the client, call site, context and client states (diagnosis of mid-match drops)."
+  },
+  {
+   "name": "cl_disconnect_hook9",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x556FC9",
+   "old": "E8 22 F4 FF FF",
+   "orig": "0x5563F0",
+   "hook": "Hook_ClDisconnect",
+   "desc": "CL_Disconnect call site: logs the client, call site, context and client states (diagnosis of mid-match drops)."
+  },
+  {
+   "name": "cl_disconnect_hook10",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x54F655",
+   "old": "E8 96 6D 00 00",
+   "orig": "0x5563F0",
+   "hook": "Hook_ClDisconnect",
+   "desc": "CL_Disconnect call site: logs the client, call site, context and client states (diagnosis of mid-match drops)."
+  },
+  {
+   "name": "cl_disconnect_hook11",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x554640",
+   "old": "E8 AB 1D 00 00",
+   "orig": "0x5563F0",
+   "hook": "Hook_ClDisconnect",
+   "desc": "CL_Disconnect call site: logs the client, call site, context and client states (diagnosis of mid-match drops)."
+  },
+  {
+   "name": "mouse_delta_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x543CF5",
+   "old": "E8 D6 D2 FF FF",
+   "orig": "0x540FD0",
+   "hook": "Hook_MouseDelta",
+   "desc": "CL_MouseMove reading the mouse delta (0x540FD0, double-buffered global accumulator, each read flips and clears): only player 1 (context 0) reads it; other players get no mouse motion (mouse_owner_only=1)."
+  },
+  {
+   "name": "aim_assist_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x543C1D",
+   "old": "E8 7E B2 F4 FF",
+   "orig": "0x48EEA0",
+   "hook": "Hook_AimAssist",
+   "desc": "CL_GamepadMove's aim assist step (0x48EEA0(AimInput*, AimOutput*): turn rate with slowdown, auto-aim, auto-melee, lock-on). Measurement only (aim_log=1): counts per player how often each part engages."
+  },
+  {
+   "name": "aim_assist_pc_flag",
+   "feature": "aimassist",
+   "kind": "bytes",
+   "addr": "0x48C416",
+   "old": "C6 46 62 01",
+   "new": "C6 46 62 00",
+   "desc": "On in t6mod.ini (feature_aimassist=1; the code default is off). The aim assist per-frame setup (0x48C2B0..) always sets block +0x62 = 1 (right after a session-mode call whose result it ignores); the slowdown gate (0x48D280) and lock-on (0x48E5A0) both require +0x62 == 0, so on PC neither ever runs. Writing 0 lets them run for pad players."
+  },
+  {
+   "name": "sv_drop_client_log",
+   "feature": "lc",
+   "kind": "splice",
+   "addr": "0x6E40A0",
+   "old": "83 EC 24 53 55",
+   "prefix": "",
+   "hook": "Hook_SvDropEntry",
+   "desc": "Entry of SV_DropClient 0x6E40A0(client, reason, ...): logs the client (pointer, state), the reason and the caller, then runs the replaced sub esp,24h / push ebx / push ebp. It sends the dropped client \"disconnect <reason>\" out of band; on loopback every local client shares the server's address."
+  },
+  {
+   "name": "cl_disc_packet_err_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x55140F",
+   "old": "E8 7C 25 17 00",
+   "orig": "0x6C3990",
+   "hook": "Hook_ClDiscPacketError",
+   "desc": "CL's connectionless \"disconnect\" handler (0x551320) for client 0: Com_Error(1, EXE_SERVER_DISCONNECTED). While client 0 is still connecting (state 5..9, before active) the packet is a stray from the previous server (the game already ignores one in the first 3 s of a connection): logged and ignored. Was \"Server Disconnected\" on starting a second game."
+  },
+  {
+   "name": "cl_disc_packet_drop_hook",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x5513FC",
+   "old": "E8 3F FD FF FF",
+   "orig": "0x551140",
+   "hook": "Hook_ClDiscPacketDrop",
+   "desc": "Same handler for a local client other than 0 (0x551140(lc) disconnects it): ignored the same way while that client is still connecting."
+  },
+  {
+   "name": "lcn_out_499B01",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x499B01",
+   "old": "E8 6A 3D 35 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_4BA5BE",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4BA5BE",
+   "old": "E8 AD 32 33 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_4BA619",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4BA619",
+   "old": "E8 52 32 33 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_4BFF2D",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4BFF2D",
+   "old": "E8 3E D9 32 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_4C0403",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4C0403",
+   "old": "E8 68 D4 32 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_4C08F9",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4C08F9",
+   "old": "E8 72 CF 32 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_4C12E2",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4C12E2",
+   "old": "E8 89 C5 32 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_4C1D35",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4C1D35",
+   "old": "E8 36 BB 32 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_4C2767",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4C2767",
+   "old": "E8 04 B1 32 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_4C5CA3",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4C5CA3",
+   "old": "E8 C8 7B 32 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_4CCE99",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4CCE99",
+   "old": "E8 D2 09 32 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_4EA657",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4EA657",
+   "old": "E8 14 32 30 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_4EA685",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4EA685",
+   "old": "E8 E6 31 30 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_4EE5D3",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4EE5D3",
+   "old": "E8 98 F2 2F 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_4F7FF6",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4F7FF6",
+   "old": "E8 75 58 2F 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_4F809E",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4F809E",
+   "old": "E8 CD 57 2F 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_4F8107",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4F8107",
+   "old": "E8 64 57 2F 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_50F6BD",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x50F6BD",
+   "old": "E8 AE E1 2D 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_50F7A3",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x50F7A3",
+   "old": "E8 C8 E0 2D 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_512FBE",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x512FBE",
+   "old": "E8 AD A8 2D 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_513764",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x513764",
+   "old": "E8 07 A1 2D 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_5141E1",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x5141E1",
+   "old": "E8 8A 96 2D 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_515CE1",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x515CE1",
+   "old": "E8 8A 7B 2D 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_515ECD",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x515ECD",
+   "old": "E8 9E 79 2D 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_53095E",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x53095E",
+   "old": "E8 0D CF 2B 00",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_out_89022B",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x89022B",
+   "old": "E8 40 D6 F5 FF",
+   "orig": "0x7ED870",
+   "hook": "Hook_LcnAddInt",
+   "desc": "A client-script callback's Scr_AddInt(1, localClientNum) (its first argument). Inside client k's context the engine passes 0; the hook passes k, as the console would (lcn.cpp)."
+  },
+  {
+   "name": "lcn_vm_call",
+   "feature": "lc",
+   "kind": "splice",
+   "addr": "0x7EF8A9",
+   "old": "89 B0 E0 A9 D3 02 FF D1",
+   "prefix": "",
+   "hook": "Hook_LcnVmCall",
+   "desc": "VM_Execute's builtin call (mov [eax+2D3A9E0h], esi; call ecx; edi = script instance). Client builtins whose argument 0 is a local client number run inside that client's context with 0 (lcn.cpp); getlocalplayers() returns every local player."
+  },
+  {
+   "name": "lcn_vm_method",
+   "feature": "lc",
+   "kind": "splice",
+   "addr": "0x7EF940",
+   "old": "89 1A FF 55 2C",
+   "prefix": "",
+   "hook": "Hook_LcnVmMethod",
+   "desc": "VM_Execute's method call (mov [edx], ebx; call [ebp+2Ch] with entref, lc). A client entity's methods run inside the context of the client the entity reference belongs to (lcn.cpp)."
+  },
+  {
+   "name": "lcn_notify_entity",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x7ED1F2",
+   "old": "E8 89 AA FF FF",
+   "orig": "0x7E7C80",
+   "hook": "Hook_LcnFindEntity",
+   "desc": "The client entity notify 0x7ED1E0(lc, entnum, classnum, string, params) finds the entity's script object with 0x7E7C80(inst, entnum, classnum, lc). Inside client k's context lc is 0, so notifies such as \"entityshutdown\" and the entity events went to player 1's object for that entity number: player 1's threads ended early and players 2-4's never ended (Mob of the Dead: afterlife effects running on removed entities). Use client k's object (lcn.cpp)."
+  },
+  {
+   "name": "lcn_entity_arg",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x7F37FF",
+   "old": "E8 CC 4A FF FF",
+   "orig": "0x7E82D0",
+   "hook": "Hook_LcnEntityRef",
+   "desc": "Entity argument of a builtin (0x7F37B0 -> 0x7E82D0 decodes the script object into entnum, classnum and lc). The engine indexes its per-client arrays with that lc on top of the current context's slot, so a builtin in client k's context with client k's entity read client 2k's data (Mob of the Dead: isalive on player 2 -> 'IsAlive called on the wrong kind of entity'). Client scripts get lc 0, the engine's number inside every context, as methods already do (lcn.cpp)."
+  },
+  {
+   "name": "lcn_free_ent_shutdown",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x51302E",
+   "old": "E8 2D 4A 2D 00",
+   "orig": "0x7E7A60",
+   "hook": "Hook_LcnFreeEntity",
+   "desc": "Free of a client entity's script object (0x7E7A60, key entnum + lc * 0x700) from the client entity shutdown (0x512F40). Inside client k's context the engine computes the key with lc 0 and freed player 1's object for that entity number: player 1's script state on it was lost and its threads kept running (Mob of the Dead: afterlife hand effect stuck in player 1's view). Use client k's key (lcn.cpp)."
+  },
+  {
+   "name": "lcn_free_ent_delete",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4FC5FF",
+   "old": "E8 5C B4 2E 00",
+   "orig": "0x7E7A60",
+   "hook": "Hook_LcnFreeEntity",
+   "desc": "Free of a client entity's script object (0x7E7A60, key entnum + lc * 0x700) from the client script delete() method (CScr_delete 0x4FC550). Inside client k's context the engine computes the key with lc 0 and freed player 1's object for that entity number: player 1's script state on it was lost and its threads kept running (Mob of the Dead: afterlife hand effect stuck in player 1's view). Use client k's key (lcn.cpp)."
+  },
+  {
+   "name": "lcn_free_ent_4F5F40",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x4F5F93",
+   "old": "E8 C8 1A 2F 00",
+   "orig": "0x7E7A60",
+   "hook": "Hook_LcnFreeEntity",
+   "desc": "Free of a client entity's script object (0x7E7A60, key entnum + lc * 0x700) from the client entity release 0x4F5F40 (always local client 0). Inside client k's context the engine computes the key with lc 0 and freed player 1's object for that entity number: player 1's script state on it was lost and its threads kept running (Mob of the Dead: afterlife hand effect stuck in player 1's view). Use client k's key (lcn.cpp)."
+  },
+  {
+   "name": "lcn_entity_id",
+   "feature": "lc",
+   "kind": "splice",
+   "addr": "0x7E7CF0",
+   "old": "8B 4C 24 08 53",
+   "prefix": "",
+   "hook": "Hook_LcnEntityId",
+   "desc": "Entry of Scr_GetEntityId(inst, entnum, classnum, lc). A client entity reference (inst 1) made inside client k's context with lc 0 gets lc k, so each player has its own script object for an entity, as on the console (lcn.cpp)."
+  },
+  {
+   "name": "lcn_longjmp",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x7EC0A3",
+   "old": "E8 C8 95 23 00",
+   "orig": "0xA25670",
+   "hook": "Hook_LcnLongjmp",
+   "desc": "The script error's longjmp back into VM_Execute. A builtin running in another client's context (lcn.cpp) restores the context first."
+  },
+  {
+   "name": "lcn_field_set",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x7EE1CC",
+   "old": "E8 6F 7F D1 FF",
+   "orig": "0x506140",
+   "hook": "Hook_LcnFieldSet",
+   "desc": "The VM's client entity field set (0x506140(classnum, entnum, lc, offset)): runs inside the context of the client the entity reference belongs to, with lc 0 (lcn.cpp)."
+  },
+  {
+   "name": "lcn_field_get",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x7EE27C",
+   "old": "E8 7F 7E D1 FF",
+   "orig": "0x506100",
+   "hook": "Hook_LcnFieldGet",
+   "desc": "The VM's client entity field get (0x506100(classnum, entnum, lc, offset)): same as lcn_field_set."
+  },
+  {
+   "name": "lcn_clientfield",
+   "feature": "lc",
+   "kind": "splice",
+   "addr": "0x49390C",
+   "old": "8B 90 B8 2F 01 00 51 FF D2",
+   "prefix": "",
+   "hook": "Hook_LcnClientField",
+   "desc": "The clientfield callback queue's push of the local client number (mov edx, [eax+12FB8h]; push ecx; call edx): passes the context's own client number, so eye glow, burning and other clientfield effects start in that player's view (lcn.cpp)."
+  },
+  {
+   "name": "lcn_thread_archive_1",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x7F03C8",
+   "old": "E8 23 BE FF FF",
+   "orig": "0x7EC1F0",
+   "hook": "Hook_LcnThreadArchive",
+   "desc": "VM_Execute's wait opcodes save the waiting thread's stack with 0x7EC1F0(inst, top, ...), which returns the saved-stack buffer. Remember which player's context the client thread was running in (lcn.cpp, see lcn_thread_resume)."
+  },
+  {
+   "name": "lcn_thread_archive_2",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x7F04E0",
+   "old": "E8 0B BD FF FF",
+   "orig": "0x7EC1F0",
+   "hook": "Hook_LcnThreadArchive",
+   "desc": "VM_Execute's wait opcodes save the waiting thread's stack with 0x7EC1F0(inst, top, ...), which returns the saved-stack buffer. Remember which player's context the client thread was running in (lcn.cpp, see lcn_thread_resume)."
+  },
+  {
+   "name": "lcn_thread_archive_3",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x7F06D4",
+   "old": "E8 17 BB FF FF",
+   "orig": "0x7EC1F0",
+   "hook": "Hook_LcnThreadArchive",
+   "desc": "VM_Execute's wait opcodes save the waiting thread's stack with 0x7EC1F0(inst, top, ...), which returns the saved-stack buffer. Remember which player's context the client thread was running in (lcn.cpp, see lcn_thread_resume)."
+  },
+  {
+   "name": "lcn_thread_archive_4",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x7F07D6",
+   "old": "E8 15 BA FF FF",
+   "orig": "0x7EC1F0",
+   "hook": "Hook_LcnThreadArchive",
+   "desc": "VM_Execute's wait opcodes save the waiting thread's stack with 0x7EC1F0(inst, top, ...), which returns the saved-stack buffer. Remember which player's context the client thread was running in (lcn.cpp, see lcn_thread_resume)."
+  },
+  {
+   "name": "lcn_thread_resume",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x7F2970",
+   "old": "E8 5B C1 FF FF",
+   "orig": "0x7EEAD0",
+   "hook": "Hook_LcnThreadResume",
+   "desc": "The VM's resume loop 0x7F28B0 restores a waiting thread's stack (0x7EC360, buffer in ebx) and runs it with VM_Execute 0x7EEAD0(inst). Client threads were resumed in whichever player's frame ran the client VM, so code after a wait ran as a random player (Mob of the Dead's lightning: one player's flash restored into another player's sun brightness, which then stayed three times as bright). Run each client thread in the context of the player it was started for, as recorded when it was saved."
+  },
+  {
+   "name": "last_input_hook_key",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x54EA01",
+   "old": "E8 FA FC 16 00",
+   "orig": "0x6BE700",
+   "hook": "Hook_SetLastInput",
+   "desc": "Input_SetLastInput 0x6BE700(localClient, device) switches a player between gamepad (0), mouse (1, 2) and keyboard (3) after the new device was seen for 200 ms; the 200 ms timer 0xC9026C is one global, and a call that names the player's current device clears it. With several local players every other player's input cleared it each frame, so a player's device never changed while anyone else played (player 1 left on keyboard/mouse - the state after start-up, or after touching the mouse during a pause - could walk but not turn with the pad). The hook keeps one timer per player."
+  },
+  {
+   "name": "last_input_hook_pad",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x77D3E8",
+   "old": "E8 13 13 F4 FF",
+   "orig": "0x6BE700",
+   "hook": "Hook_SetLastInput",
+   "desc": "Input_SetLastInput 0x6BE700(localClient, device) switches a player between gamepad (0), mouse (1, 2) and keyboard (3) after the new device was seen for 200 ms; the 200 ms timer 0xC9026C is one global, and a call that names the player's current device clears it. With several local players every other player's input cleared it each frame, so a player's device never changed while anyone else played (player 1 left on keyboard/mouse - the state after start-up, or after touching the mouse during a pause - could walk but not turn with the pad). The hook keeps one timer per player."
+  },
+  {
+   "name": "last_input_hook_mousebtn",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x77D4C3",
+   "old": "E8 38 12 F4 FF",
+   "orig": "0x6BE700",
+   "hook": "Hook_SetLastInput",
+   "desc": "Input_SetLastInput 0x6BE700(localClient, device) switches a player between gamepad (0), mouse (1, 2) and keyboard (3) after the new device was seen for 200 ms; the 200 ms timer 0xC9026C is one global, and a call that names the player's current device clears it. With several local players every other player's input cleared it each frame, so a player's device never changed while anyone else played (player 1 left on keyboard/mouse - the state after start-up, or after touching the mouse during a pause - could walk but not turn with the pad). The hook keeps one timer per player."
+  },
+  {
+   "name": "last_input_hook_mousemove",
+   "feature": "lc",
+   "kind": "call",
+   "addr": "0x77D5E1",
+   "old": "E8 1A 11 F4 FF",
+   "orig": "0x6BE700",
+   "hook": "Hook_SetLastInput",
+   "desc": "Input_SetLastInput 0x6BE700(localClient, device) switches a player between gamepad (0), mouse (1, 2) and keyboard (3) after the new device was seen for 200 ms; the 200 ms timer 0xC9026C is one global, and a call that names the player's current device clears it. With several local players every other player's input cleared it each frame, so a player's device never changed while anyone else played (player 1 left on keyboard/mouse - the state after start-up, or after touching the mouse during a pause - could walk but not turn with the pad). The hook keeps one timer per player."
+  }
+ ]
+}
