@@ -14,8 +14,8 @@
 #include <stdlib.h>
 #include <stdio.h>
 
-#define T6_TEXT_VA   0x00401000u
-#define T6_TEXT_SIZE 0x006FE245u
+#define T6_TEXT_VA   0x00401000u   // xlat:keep
+#define T6_TEXT_SIZE 0x006FE845u   // xlat:keep  the size of .text, not an address: take it from patches_gen.h after a port
 
 static const int kNumArrays = sizeof(kRelocArrays) / sizeof(kRelocArrays[0]);
 static const int kNumFields = sizeof(kRelocFields) / sizeof(kRelocFields[0]);
@@ -28,7 +28,7 @@ static bool s_on = false;
 static bool s_canaryReported[kNumArrays];
 
 // CL_InitClientHunks: n = edi - 7 with edi = 8 (lea esi, [edi-7])
-static const uint32_t kClientCountSite = 0x00556E2D;
+static const uint32_t kClientCountSite = 0x00556E5D;
 static const unsigned char kClientCountOld[3] = {0x8D, 0x77, 0xF9};
 
 static uint32_t PadBytes(const RelocArray& a) { return (a.size + 0xFFF) & ~0xFFFu; }
@@ -239,7 +239,7 @@ bool Reloc_Apply() {
         // CL_ResizeClientHunksIfNeeded: `cmp dword ptr [localClientCount 0x10E833C], 1` decides whether the
         // hunks must be rebuilt. Left at 1, every map load rebuilds them and wipes the parsed gamestate
         // (CG_Init then fails "Client/Server game mismatch").
-        static const uint32_t kResizeCmp = 0x00556E08;
+        static const uint32_t kResizeCmp = 0x00556E38;
         static const unsigned char kResizeOld[7] = {0x83, 0x3D, 0x3C, 0x83, 0x0E, 0x01, 0x01};
         if (memcmp((void*)kClientCountSite, kClientCountOld, 3) != 0 || memcmp((void*)kResizeCmp, kResizeOld, 7) != 0) {
             Log("reloc_clients: CL_InitClientHunks count sites differ, left at 1");

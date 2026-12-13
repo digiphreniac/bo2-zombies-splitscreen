@@ -24,7 +24,7 @@ static void LogStack(uint32_t esp) {
     for (int i = 0; i < 16384 && found < 80; i++) {
         if (IsBadReadPtr(sp + i, 4)) break;
         uint32_t v = sp[i];
-        if (v < 0x401010 || v >= 0x401000 + 0x6FE245) continue;
+        if (v < 0x401010 || v >= 0x401000 + 0x6FE265) continue;
         const unsigned char* p = (const unsigned char*)v;
         bool call = p[-5] == 0xE8 || (p[-6] == 0xFF && (p[-5] & 0x38) == 0x10) ||
                     (p[-2] == 0xFF && (p[-1] & 0x38) == 0x10) || (p[-3] == 0xFF && (p[-2] & 0x38) == 0x10);
@@ -68,7 +68,7 @@ static LONG WINAPI ModFilter(EXCEPTION_POINTERS* ep) {
                 for (int i = 0; i < 160; i++) {
                     if (IsBadReadPtr(sp + i, 4)) break;
                     uint32_t v = sp[i];
-                    bool code = v >= 0x401000 && v < 0x401000 + 0x6FE245;
+                    bool code = v >= 0x401000 && v < 0x401000 + 0x6FE265;
                     n += _snprintf(line + n, sizeof(line) - n, " %s%08X", code ? "*" : "", v);
                     if ((i & 15) == 15) { Log("  raw +%03X:%s", (i - 15) * 4, line); n = 0; }
                 }
@@ -672,24 +672,24 @@ static void __cdecl Cmd_T6modCrash(void) {
     *(volatile int*)0 = 0x7E57;
 }
 
-// Test: raise the game's own "Server Disconnected" error (Com_Error 0x6C3990, code 3), as the client does when its
+// Test: raise the game's own "Server Disconnected" error (Com_Error 0x6C37A0, code 3), as the client does when its
 // server sends "disconnect" (0x5479F6). Checks Hook_ComErrorEnter's logging and the error path back to the menu.
 static t6::cmd_function_s s_cmdComErr;
 static void __cdecl Cmd_T6modComError(void) {
     Out("t6mod_comerror: raising Com_Error 3 EXE_SERVER_DISCONNECTED on purpose");
-    { const uint8_t* b = (const uint8_t*)0x006C3995; Out("t6mod_comerror: bytes at 006C3995: %02X %02X %02X %02X %02X (target %08X)", b[0], b[1], b[2], b[3], b[4], 0x006C399A + *(int32_t*)(b + 1)); }
-    ((void (__cdecl*)(int, const char*))0x006C3990)(3, "EXE_SERVER_DISCONNECTED");
+    { const uint8_t* b = (const uint8_t*)0x006C37A5; Out("t6mod_comerror: bytes at 006C3995: %02X %02X %02X %02X %02X (target %08X)", b[0], b[1], b[2], b[3], b[4], 0x006C37AA + *(int32_t*)(b + 1)); }
+    ((void (__cdecl*)(int, const char*))0x006C37A0)(3, "EXE_SERVER_DISCONNECTED");
 }
 
 // ---------------- GSC linker: stub unresolved script-function imports ----------------
-// Called instead of the resolver 0x7E08E0 (cdecl, 5 args, returns al). Import entry layout:
+// Called instead of the resolver 0x7E0DB0 (cdecl, 5 args, returns al). Import entry layout:
 // u16 name, u16 namespace, u16 refCount, u8 params, u8 flags, then refCount i32 code offsets.
 // On failure, do what the resolver does on success, but with the engine's default stub function
 // (the one FUN_007E11E0 links to: "Linking to default stub function instead").
 typedef char (__cdecl* ScrLinkImport_t)(int inst, unsigned char* gsc, unsigned short* imp, unsigned char opcode, char isRef);
 extern "C" char __cdecl Hook_ScrLinkImport(int inst, unsigned char* gsc, unsigned short* imp, unsigned char opcode, char isRef) {
-    if (((ScrLinkImport_t)0x007E08E0)(inst, gsc, imp, opcode, isRef)) return 1;
-    void* stub = *(void**)(inst == 1 ? 0x00CAE928 : 0x00CAE924);
+    if (((ScrLinkImport_t)0x007E0DB0)(inst, gsc, imp, opcode, isRef)) return 1;
+    void* stub = *(void**)(inst == 1 ? 0x00CAE938 : 0x00CAE934);
     const char* name = (const char*)gsc + imp[0];
     const char* ns = (const char*)gsc + imp[1];
     const char* script = (const char*)gsc + *(unsigned short*)(gsc + 0x30);

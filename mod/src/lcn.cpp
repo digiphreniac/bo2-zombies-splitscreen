@@ -8,12 +8,12 @@
 // boundary between the engine and the client scripts, so the scripts see the console's numbers and the engine
 // keeps seeing 0 inside each player's context:
 //   - out (engine -> script): the callbacks' Scr_AddInt(1, localClientNum) (patches lcn_out_*) and the client
-//     entity references (Scr_GetEntityId 0x7E7CF0, patch lcn_entity_id): 0 -> the current context's client;
+//     entity references (Scr_GetEntityId 0x7E81C0, patch lcn_entity_id): 0 -> the current context's client;
 //   - in (script -> engine): the VM's builtin and method calls (patches lcn_vm_call, lcn_vm_method): a builtin
 //     whose argument 0 is a local client number (lcn_gen.h) and every method of a client entity run inside that
 //     client's context, with the number the engine sees set to 0;
 //   - getlocalplayers() returns every local player (console), not only the current context's.
-// A script error inside a builtin unwinds with longjmp (0x7EC0A3, patch lcn_longjmp): the context is restored first.
+// A script error inside a builtin unwinds with longjmp (0x7EC573, patch lcn_longjmp): the context is restored first.
 #include <stdio.h>
 #include "common.h"
 #include "lcn_gen.h"
@@ -22,15 +22,15 @@
 namespace {
 const uint32_t kVmTop = 0x02D3A9E0, kVmParams = 0x02D3A9EC, kVmStride = 0x42A8;   // per script instance
 const int kVarInt = 7;
-struct VarValue { int type; int value; };   // VariableValue: type at +0, value at +4 (Scr_GetInt 0x7F2EF0)
-const uint32_t kScrAddInt = 0x007ED870;      // (inst, value)
-const uint32_t kScrMakeArray = 0x007EDEA0;   // (inst)
-const uint32_t kScrAddArray = 0x007EDF10;    // (inst)
-const uint32_t kScrAddEntityNum = 0x007EDAA0;   // (inst, entnum, classnum, lc)
-const uint32_t kLongjmp = 0x00A25670;
-const uint32_t kGetLocalPlayers = 0x004FA8E0;
-const uint32_t kLocalClientActive = 0x004F9880;   // localclientactive(localClientNum)
-const uint32_t kGetLocalClientNumber = 0x00502150;   // player method: the player's local client number
+struct VarValue { int type; int value; };   // VariableValue: type at +0, value at +4 (Scr_GetInt 0x7F33C0)
+const uint32_t kScrAddInt = 0x007EDD40;      // (inst, value)
+const uint32_t kScrMakeArray = 0x007EE370;   // (inst)
+const uint32_t kScrAddArray = 0x007EE3E0;    // (inst)
+const uint32_t kScrAddEntityNum = 0x007EDF70;   // (inst, entnum, classnum, lc)
+const uint32_t kLongjmp = 0x00A25C80;
+const uint32_t kGetLocalPlayers = 0x004FA860;
+const uint32_t kLocalClientActive = 0x004F9800;   // localclientactive(localClientNum)
+const uint32_t kGetLocalClientNumber = 0x005020D0;   // player method: the player's local client number
 const uint32_t kCgSize = 0x87700;
 
 int s_on = -1;
@@ -157,7 +157,7 @@ static void Leave() {
 }
 
 // getlocalplayers(): every local player in the game, ordered by local client number (the console's array).
-// Read from each client's cg block (no context switch): the same tests as the game's builtin (0x4FA8E0).
+// Read from each client's cg block (no context switch): the same tests as the game's builtin (0x4FA860).
 static void GetLocalPlayers() {
     ((void(__cdecl*)(int))kScrMakeArray)(1);
     uint32_t cg0 = Lc_Block0(0);
@@ -172,13 +172,13 @@ static void GetLocalPlayers() {
     }
 }
 
-// VM_Execute's builtin call (0x7EF8AF), via Hook_LcnVmCall
-// setdvar 0x4F4B10 / setsaveddvar 0x4F4BF0 (both script instances): name = Scr_GetString(inst, 0) 0x7F3480,
-// Dvar_FindVar 0x755DF0. See ClDvar_* in lc.cpp.
-static const uint32_t kBiSetDvar = 0x004F4B10, kBiSetSavedDvar = 0x004F4BF0;
+// VM_Execute's builtin call (0x7EFD7F), via Hook_LcnVmCall
+// setdvar 0x4F4A90 / setsaveddvar 0x4F4B70 (both script instances): name = Scr_GetString(inst, 0) 0x7F3950,
+// Dvar_FindVar 0x755D10. See ClDvar_* in lc.cpp.
+static const uint32_t kBiSetDvar = 0x004F4A90, kBiSetSavedDvar = 0x004F4B70;
 static uint32_t DvarArg0(int inst) {
-    const char* name = ((const char*(__cdecl*)(int, int))0x007F3480)(inst, 0);
-    return name ? ((uint32_t(__cdecl*)(const char*))0x00755DF0)(name) : 0;
+    const char* name = ((const char*(__cdecl*)(int, int))0x007F3950)(inst, 0);
+    return name ? ((uint32_t(__cdecl*)(const char*))0x00755D10)(name) : 0;
 }
 extern "C" void __cdecl LcnVmCall(uint32_t func, int inst) {
     if ((func == kBiSetDvar || func == kBiSetSavedDvar) && (inst == 0 || inst == 1) && On()) {
@@ -191,7 +191,7 @@ extern "C" void __cdecl LcnVmCall(uint32_t func, int inst) {
     if (inst != 1 || !On()) { ((void(__cdecl*)(void))func)(); return; }
     if (func == kGetLocalPlayers) { GetLocalPlayers(); return; }
     if (func == kLocalClientActive) {
-        // localclientactive(k): the builtin reads cl_localClients[k] (0x966210), which inside player c's context is
+        // localclientactive(k): the builtin reads cl_localClients[k] (0x966740), which inside player c's context is
         // not player k's entry. The scripts' "for every active local client" loops (_fx playlightloopexploder /
         // stoplightloopexploder, _lights) then skipped players when a thread ran as another player than player 1:
         // a lamp's looping effect was rarely started for player 4 and started but not deleted for player 3.
@@ -200,7 +200,7 @@ extern "C" void __cdecl LcnVmCall(uint32_t func, int inst) {
         if (n >= 1 && top && top->type == kVarInt) {
             int k = top->value, a = 0;
             if (Valid(k)) {
-                if (Enter(k, func)) { a = ((unsigned char(__cdecl*)(int))0x00966210)(0) ? 1 : 0; Leave(); }
+                if (Enter(k, func)) { a = ((unsigned char(__cdecl*)(int))0x00966740)(0) ? 1 : 0; Leave(); }
                 else a = 1;
             }
             ((void(__cdecl*)(int, int))kScrAddInt)(inst, a);
@@ -228,7 +228,7 @@ extern "C" void __cdecl LcnVmCall(uint32_t func, int inst) {
     Stat();
 }
 
-// VM_Execute's method call (0x7EF942): func(entref, lc) on a client entity of client lc
+// VM_Execute's method call (0x7EFE12): func(entref, lc) on a client entity of client lc
 extern "C" void __cdecl LcnVmMethod(uint32_t func, int inst, uint32_t entref, int lc) {
     typedef void(__cdecl * Method)(uint32_t, int);
     if (inst != 1 || !On()) { ((Method)func)(entref, lc); return; }
@@ -244,7 +244,7 @@ extern "C" void __cdecl LcnVmMethod(uint32_t func, int inst, uint32_t entref, in
     if (!Valid(k)) { if (s_bad++ < 20 && s_log) Log("lcn: method %08X on client %d (not in the game)", func, k); k = Ctx_Current(); }
     if (!Enter(k, func)) { ((Method)func)(entref, 0); return; }
     ((Method)func)(entref, 0);
-    if (func == 0x004FDB60) Light_SlaveAdd(entref, k);   // makelightslave: PC has no slave slots (lc.cpp)
+    if (func == 0x004FDAE0) Light_SlaveAdd(entref, k);   // makelightslave: PC has no slave slots (lc.cpp)
     if (func == kGetLocalClientNumber) {   // the engine answers 0 for the context's own player
         VarValue* top = *(VarValue**)(kVmTop + inst * kVmStride);
         if (top->type == kVarInt && top->value == 0) top->value = k;
@@ -253,7 +253,7 @@ extern "C" void __cdecl LcnVmMethod(uint32_t func, int inst, uint32_t entref, in
     Stat();
 }
 
-// Scr_GetEntityId(inst, entnum, classnum, lc) entry (0x7E7CF0): a client entity reference made inside client k's
+// Scr_GetEntityId(inst, entnum, classnum, lc) entry (0x7E81C0): a client entity reference made inside client k's
 // context belongs to client k
 extern "C" int __cdecl LcnEntityLc(int inst, int lc) {
     if (inst != 1 || lc != 0 || !On()) return lc;
@@ -267,7 +267,7 @@ extern "C" void __cdecl Hook_LcnAddInt(int inst, int v) {
     ((void(__cdecl*)(int, int))kScrAddInt)(inst, v);
 }
 
-// the script error's longjmp back into VM_Execute (0x7EC0A3)
+// the script error's longjmp back into VM_Execute (0x7EC573)
 extern "C" void __cdecl Hook_LcnLongjmp(void* buf, int val) {
     if (s_depth > 0) {
         int to = s_restore[0];
@@ -278,7 +278,7 @@ extern "C" void __cdecl Hook_LcnLongjmp(void* buf, int val) {
     ((void(__cdecl*)(void*, int))kLongjmp)(buf, val);
 }
 
-// 0x7EF8A9: mov [eax+2D3A9E0h], esi; call ecx (8 bytes) -> call Hook_LcnVmCall; 3 NOPs.
+// 0x7EFD79: mov [eax+2D3A9E0h], esi; call ecx (8 bytes) -> call Hook_LcnVmCall; 3 NOPs.
 // edi = script instance, ecx = builtin. VM_Execute reloads its state from memory after the call.
 extern "C" __attribute__((naked)) void Hook_LcnVmCall(void) {
     __asm__ volatile(
@@ -289,7 +289,7 @@ extern "C" __attribute__((naked)) void Hook_LcnVmCall(void) {
         "addl $8, %esp\n\t"
         "ret");
 }
-// 0x7EF940: mov [edx], ebx; call [ebp+2Ch] (5 bytes) -> call Hook_LcnVmMethod. Stack on entry: return,
+// 0x7EFE10: mov [edx], ebx; call [ebp+2Ch] (5 bytes) -> call Hook_LcnVmMethod. Stack on entry: return,
 // entref, lc (as the method would see them).
 extern "C" __attribute__((naked)) void Hook_LcnVmMethod(void) {
     __asm__ volatile(
@@ -302,8 +302,8 @@ extern "C" __attribute__((naked)) void Hook_LcnVmMethod(void) {
         "addl $16, %esp\n\t"
         "ret");
 }
-// 0x7E7CF0 entry: mov ecx, [esp+8]; push ebx (5 bytes) -> call Hook_LcnEntityId. Stack on entry: return into
-// 0x7E7CF5, caller's return, inst, entnum, classnum, lc.
+// 0x7E81C0 entry: mov ecx, [esp+8]; push ebx (5 bytes) -> call Hook_LcnEntityId. Stack on entry: return into
+// 0x7E81C5, caller's return, inst, entnum, classnum, lc.
 extern "C" __attribute__((naked)) void Hook_LcnEntityId(void) {
     __asm__ volatile(
         "pushl %ecx\n\t"
@@ -315,28 +315,28 @@ extern "C" __attribute__((naked)) void Hook_LcnEntityId(void) {
         "movl %eax, 28(%esp)\n\t"
         "popl %edx\n\t"
         "popl %ecx\n\t"
-        "popl %eax\n\t"          // return into 0x7E7CF5
+        "popl %eax\n\t"          // return into 0x7E81C5
         "movl 8(%esp), %ecx\n\t" // replaced: mov ecx, [esp+8]
         "pushl %ebx\n\t"         // replaced: push ebx
         "jmp *%eax");
 }
 
 // Client entity fields (self.origin, self.type ...): the VM's field get/set for inst 1 call the client handlers
-// 0x506100 / 0x506140 (classnum, entnum, lc, offset), which find the entity through cg_entities_ptrs[lc]. Run
+// 0x506080 / 0x5060C0 (classnum, entnum, lc, offset), which find the entity through cg_entities_ptrs[lc]. Run
 // them inside the context of the client the entity reference belongs to, with lc 0 (patches lcn_field_get/set).
 extern "C" int __cdecl Hook_LcnFieldSet(int cls, int ent, int lc, int off) {
     typedef int(__cdecl * F)(int, int, int, int);
     lc &= 0xFFFF;
-    if (!On() || !Valid(lc) || !Enter(lc, 0x00506140)) return ((F)0x00506140)(cls, ent, lc, off);
-    int r = ((F)0x00506140)(cls, ent, 0, off);
+    if (!On() || !Valid(lc) || !Enter(lc, 0x005060C0)) return ((F)0x005060C0)(cls, ent, lc, off);
+    int r = ((F)0x005060C0)(cls, ent, 0, off);
     Leave();
     return r;
 }
 extern "C" void __cdecl Hook_LcnFieldGet(int cls, int ent, int lc, int off) {
     typedef void(__cdecl * F)(int, int, int, int);
     lc &= 0xFFFF;
-    if (!On() || !Valid(lc) || !Enter(lc, 0x00506100)) { ((F)0x00506100)(cls, ent, lc, off); return; }
-    ((F)0x00506100)(cls, ent, 0, off);
+    if (!On() || !Valid(lc) || !Enter(lc, 0x00506080)) { ((F)0x00506080)(cls, ent, lc, off); return; }
+    ((F)0x00506080)(cls, ent, 0, off);
     Leave();
 }
 
@@ -363,8 +363,8 @@ extern "C" __attribute__((naked)) void Hook_LcnClientField(void) {
         "ret\n\t");
 }
 
-// Free of a client entity's script object, 0x7E7A60(inst, key = entnum + lc * 0x700, classnum) (patches
-// lcn_free_ent_*): the entity shutdown, the client script delete() method and 0x4F5F40 compute the key with
+// Free of a client entity's script object, 0x7E7F30(inst, key = entnum + lc * 0x700, classnum) (patches
+// lcn_free_ent_*): the entity shutdown, the client script delete() method and 0x4F5EC0 compute the key with
 // local client 0 inside client k's context, which freed player 1's object for the same entity number (its
 // variables were lost and its threads kept running, unreachable by notifies). Client k frees its own.
 extern "C" void __cdecl Hook_LcnFreeEntity(int inst, uint32_t key, int classnum) {
@@ -372,35 +372,35 @@ extern "C" void __cdecl Hook_LcnFreeEntity(int inst, uint32_t key, int classnum)
         int k = Ctx_Current();
         if (k > 0 && k < 4) key += (uint32_t)k * 0x700;
     }
-    ((void(__cdecl*)(int, uint32_t, int))0x007E7A60)(inst, key, classnum);
+    ((void(__cdecl*)(int, uint32_t, int))0x007E7F30)(inst, key, classnum);
 }
 
-// The client entity notify 0x7ED1E0 ("entityshutdown", entity events) looks up the entity's script object with
-// 0x7E7C80(inst, entnum, classnum, lc) (find only; patch lcn_notify_entity): inside client k's context lc 0 is
+// The client entity notify 0x7ED6B0 ("entityshutdown", entity events) looks up the entity's script object with
+// 0x7E8150(inst, entnum, classnum, lc) (find only; patch lcn_notify_entity): inside client k's context lc 0 is
 // client k. Before, the notify went to player 1's object: player 1's threads ended early and players 2-4's never
 // ended (Mob of the Dead: afterlife hand effect stuck in player 1's view).
 extern "C" int __cdecl Hook_LcnFindEntity(int inst, int entnum, int classnum, int lc) {
     if (inst == 1 && lc == 0 && On()) lc = s_force >= 0 ? s_force : Ctx_Current();
-    return ((int(__cdecl*)(int, int, int, int))0x007E7C80)(inst, entnum, classnum, lc);
+    return ((int(__cdecl*)(int, int, int, int))0x007E8150)(inst, entnum, classnum, lc);
 }
 
-// Entity argument of a client builtin: 0x7F37B0 -> 0x7E82D0(inst, id) returns entnum | classnum << 16 in eax and
+// Entity argument of a client builtin: 0x7F3C80 -> 0x7E87A0(inst, id) returns entnum | classnum << 16 in eax and
 // the object's lc in edx (patch lcn_entity_arg). Inside a context the engine is client 0 and its per-client arrays
 // already point at the context's slot, so the lc must be 0 there, as for methods (LcnVmMethod).
 extern "C" uint64_t __cdecl Hook_LcnEntityRef(int inst, uint32_t id) {
-    uint64_t r = ((uint64_t(__cdecl*)(int, uint32_t))0x007E82D0)(inst, id);
+    uint64_t r = ((uint64_t(__cdecl*)(int, uint32_t))0x007E87A0)(inst, id);
     if (inst == 1 && On()) r &= 0xFFFFFFFFull;
     return r;
 }
 
 // ---------------- client script threads run as their own player ----------------
 // The client VM is one instance for every player. A thread that waits (wait, waitrealtime, waittill) is saved by
-// 0x7EC1F0 and later resumed by the VM's resume loop (0x7F28B0) from whichever player's frame runs the client VM
+// 0x7EC6C0 and later resumed by the VM's resume loop (0x7F2D80) from whichever player's frame runs the client VM
 // first, so the code after a wait ran in a random player's context: implicit per-player state (client-script
 // dvars, entity references made by the thread) went to the wrong player. Each saved client thread remembers the
 // context it was running in (the player it was started for: callbacks start in their player's context, and
 // threads they start run in the same context), and is resumed in that context.
-static const uint32_t kVmExecute = 0x007EEAD0;   // the archive 0x7EC1F0 is called from the naked hook below
+static const uint32_t kVmExecute = 0x007EEFA0;   // the archive 0x7EC6C0 is called from the naked hook below
 static const int kOwnSlots = 8192;   // open addressing on the saved-stack buffer pointer
 static uint32_t s_ownKey[kOwnSlots];
 static uint8_t s_ownCtx[kOwnSlots];
@@ -430,7 +430,7 @@ static int OwnTake(uint32_t key) {   // -1: unknown
 extern "C" void __cdecl LcnArchiveNote(uint32_t buf, int inst) {
     if (inst == 1 && buf > 1 && On()) OwnPut(buf, Ctx_Current());
 }
-// 0x7EC1F0(inst, ...) takes more arguments than it shows (5 or more): call it with the caller's own stack. The
+// 0x7EC6C0(inst, ...) takes more arguments than it shows (5 or more): call it with the caller's own stack. The
 // return address waits in a per-thread slot (the server's script VM can run on another thread; the archive itself
 // never runs script code, so one slot per thread is enough).
 static DWORD s_archTls = TLS_OUT_OF_INDEXES;
@@ -447,7 +447,7 @@ extern "C" __attribute__((naked)) void Hook_LcnThreadArchive(void) {
         "pushl (%esp)\n\t"           // copy of the return address
         "call _LcnArchSaveRet\n\t"
         "addl $8, %esp\n\t"          // drop the copy and the return address: [esp] = the first argument
-        "movl $0x007EC1F0, %ecx\n\t"
+        "movl $0x007EC6C0, %ecx\n\t"
         "call *%ecx\n\t"
         "pushl %eax\n\t"             // result; [esp+4] = inst
         "pushl 4(%esp)\n\t"          // inst
@@ -473,7 +473,7 @@ extern "C" uint32_t __cdecl LcnThreadResume(int inst, uint32_t buf) {
     Leave();
     return r;
 }
-// 0x7F2970: push esi; call VM_Execute -> call Hook_LcnThreadResume. ebx = the restored thread's saved-stack buffer.
+// 0x7F2E40: push esi; call VM_Execute -> call Hook_LcnThreadResume. ebx = the restored thread's saved-stack buffer.
 extern "C" __attribute__((naked)) void Hook_LcnThreadResume(void) {
     __asm__ volatile(
         "pushl %ebx\n\t"

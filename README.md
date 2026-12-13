@@ -4,6 +4,10 @@ A mod that adds console-style split-screen for **Call of Duty: Black Ops II Zomb
 
 - **Windows:** tested.
 - **SteamOS**: not tested yet - actively working on this
+- **Game version:** made for the Steam version of **10 December 2026** (Steam build 26246213), the current one at
+  the time of this release. The mod is tied to one exact version of the game: on any other version it stays off
+  and the game runs without split-screen. After a game update, wait for a new mod release. (Mod 0.1.x was for
+  the 10 September 2026 version, build 24784239.)
 
 > **Offline only.** The mod only runs while Steam is in **offline mode**. The mod will close the game if a match ever goes online. This is on purpose and cannot be turned off: taking a modified game online can get a Steam account banned.
 
@@ -84,7 +88,9 @@ are. Useful ones:
   start again. The game also closes if Steam does not answer within two minutes.
 - **A controller does nothing**: PlayStation controller on Windows? Open DS4Windows before starting the game.
   Otherwise press A on it at the main menu to join.
-- **The game starts but there is no split-screen**: the mod is not loaded. On Windows start the game with
+- **The game starts but there is no split-screen**: either the game is not the version this mod release was
+  made for (see **Game version** at the top; `t6mod.log` then says "this is not the game version it was made
+  for"), or the mod is not loaded. On Windows start the game with
   `Play.bat` (not from Steam). On SteamOS check the Launch Options line.
 - **Anything else**: `t6mod.log` in the game folder says what the mod did. Please attach it to an issue.
 

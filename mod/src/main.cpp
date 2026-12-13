@@ -12,8 +12,11 @@
 #include <string.h>
 
 #ifndef T6MOD_VERSION
-#define T6MOD_VERSION "0.1.0"
+#define T6MOD_VERSION "0.2.0"
 #endif
+
+// The game version the address tables in this build were made for (patches.json, the *_gen.h files).
+#define T6MOD_GAME_BUILD "Steam build 26246213, 10 December 2026"
 
 // ---------------- entry hooks ----------------
 struct EntryHook { const char* func; void* hook; void* orig; void** slot; };
@@ -81,7 +84,7 @@ static void TryStart(const char* via) {
 static DWORD WINAPI EntryWatch(void*) {
     DWORD t0 = GetTickCount(), ready = 0;
     int notes = 0;
-    bool said = false;
+    bool said = false, saidBuild = false;
     while (!s_started && GetTickCount() - t0 < 120000) {
         EnterCriticalSection(&s_ehLock);
         if (!s_started) {
@@ -101,6 +104,11 @@ static DWORD WINAPI EntryWatch(void*) {
                 Log("game code is ready but no entry hook was called: mod inactive (no split-screen)");
                 said = true;
             }
+        }
+        if (!saidBuild && !s_started && GetTickCount() - t0 > 20000) {
+            Log("the mod has not started: this is not the game version it was made for (" T6MOD_GAME_BUILD
+                "). The game runs without split-screen. Update the game in Steam, or use a mod release made for your game version.");
+            saidBuild = true;
         }
         Sleep(1);
     }
@@ -380,6 +388,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void*) {
     Config_Load();
     Log_Init(g_cfg.dir);
     Log("t6mod " T6MOD_VERSION " (bo2-zombies-splitscreen) loaded into %s", g_cfg.dir);
+    Log("made for the game's " T6MOD_GAME_BUILD);
     if (!g_cfg.enabled) {
         Log("enabled=0 in t6mod.ini: XInput proxy only, no hooks");
         return TRUE;

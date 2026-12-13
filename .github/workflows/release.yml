@@ -69,4 +69,13 @@ jobs:
           sha256sum "$zip"
           pre=""
           case "$VERSION" in *-*) pre="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" "$zip" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes $pre
+          # The game version this release is made for: one line in mod/src/main.cpp, also written to t6mod.log.
+          game=$(sed -n 's/^#define T6MOD_GAME_BUILD "\(.*\)".*/\1/p' mod/src/main.cpp | tr -d '\r')
+          test -n "$game"
+          {
+            echo "**This release is for Black Ops II $game.**"
+            echo
+            echo "The mod is tied to one exact version of the game. On any other version it stays off and the game runs without split-screen."
+          } > notes.md
+          cat notes.md
+          gh release create "$GITHUB_REF_NAME" "$zip" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md --generate-notes $pre

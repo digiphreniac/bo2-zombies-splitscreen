@@ -1,15 +1,15 @@
 // Phase 5: poll more than one game pad.
 //
-// The game polls only pad 0: GPad_UpdateState (0x77C820, one caller at 0x77D204) hard-codes
+// The game polls only pad 0: GPad_UpdateState (0x77C7F0, one caller at 0x77D1D4) hard-codes
 // XInputGetState(0) / XInputGetCapabilities(0). The helpers it uses are already per pad (index * 0x7C into
 // gpad_states 0x2A88518), and Phase 4 gave gpad_states 4 slots. Hook_GPadUpdate runs the original for pad 0,
 // unchanged, then fills slots 1..pad_count-1 with the game's own helpers:
-//   0x77C0B0 sticks   (eax = pad, edi = XINPUT_GAMEPAD*)   uses only gpad_stick_* dvars
-//   0x77BE50 triggers (eax = pad, edi = XINPUT_GAMEPAD*)   uses only gpad_button_deadzone
-// Buttons are stored here instead of with 0x77BDB0: that one also reads per-controller profile settings
-// (0x671DE0(0xE/0xD, pad)), which print a warning each frame for a pad with no profile. The only thing
+//   0x77C080 sticks   (eax = pad, edi = XINPUT_GAMEPAD*)   uses only gpad_stick_* dvars
+//   0x77BE20 triggers (eax = pad, edi = XINPUT_GAMEPAD*)   uses only gpad_button_deadzone
+// Buttons are stored here instead of with 0x77BD80: that one also reads per-controller profile settings
+// (0x671B00(0xE/0xD, pad)), which print a warning each frame for a pad with no profile. The only thing
 // skipped is its masking of the stick-click bits (0x40/0x80) while a stick is deflected.
-// Nothing reads slots 1+ yet: events still come from pad 0 only (0x77D200), so the game is unchanged.
+// Nothing reads slots 1+ yet: events still come from pad 0 only (0x77D1D0), so the game is unchanged.
 //
 // gpad_states slot layout (0x7C): +0 connected, +2 buttons, +4 previous buttons, +8/+C LT/RT,
 // +10/+14 previous LT/RT, +18..+24 LX LY RX RY, +28..+34 previous sticks, +38 stick-pressed bytes,
@@ -29,10 +29,10 @@ bool Lc_Connected(int lc);   // lc.cpp: client lc (1-3) joined and in the game
 extern DWORD g_padsInitTick;   // set in Pads_Init (fake_pressN test hook)
 
 namespace {
-const uint32_t kGPadUpdateState = 0x0077C820;
-const uint32_t kGPadSticks = 0x0077C0B0;
-const uint32_t kGPadTriggers = 0x0077BE50;
-const uint32_t kDvarGetBool = 0x00755E50;
+const uint32_t kGPadUpdateState = 0x0077C7F0;
+const uint32_t kGPadSticks = 0x0077C080;
+const uint32_t kGPadTriggers = 0x0077BE20;
+const uint32_t kDvarGetBool = 0x00755D70;
 const uint32_t kDvarGPadEnabled = 0x02A884E4;   // dvar_t* gpad_enabled (not per pad)
 const int kMaxPads = 4;
 
@@ -157,7 +157,7 @@ DWORD s_pauseSeen = 0;   // last time the menu was seen open (or the pause was r
 int UiMenuState() { return *(int*)(0x02875EB0 + 0x21D0); }
 bool ClPaused() {
     uint32_t dv = *(uint32_t*)0x024829F0;
-    return dv && ((int (__cdecl*)(uint32_t))0x00755E80)(dv) != 0;
+    return dv && ((int (__cdecl*)(uint32_t))0x00755DA0)(dv) != 0;
 }
 int PauseMode() {
     static int on = -1;
@@ -216,9 +216,9 @@ void PauseRouteConsole() {
     }
 }
 // After a pause (no patch, from the pad update every frame): the server keeps each client's newest command (client_t +0x514C,
-// the server clients at *0x283C040, stride 0x4E180) and SV_UserMove (0x6E6F0F) drops every command that is not
+// the server clients at *0x283C040, stride 0x4E180) and SV_UserMove (0x6E6C4F) drops every command that is not
 // newer. While the game is paused, the players other than the one in the pause menu keep sending commands whose
-// time runs on (up to 20 s ahead of the server, SV_ClientThink 0x6E3E01); the server stores them but moves no
+// time runs on (up to 20 s ahead of the server, SV_ClientThink 0x6E3A91); the server stores them but moves no
 // one. After the resume their real commands were all "older" and dropped until the clock caught up, as long as
 // the pause had lasted: those players froze in place, and on the moving TranZit bus the bus drove off without
 // them (TranZit play test: player 1 left behind after a resume). On the resume, a client whose stored command is
@@ -272,7 +272,7 @@ void PauseRoute() {
             StripStart(0);
             if (--s_pauseInject == 0) {
                 // UI_SetActiveMenu(client 0, 3): what START does for player 1 (opens the in-game menu, pauses)
-                int r = ((int (__cdecl*)(int, int))0x0070D370)(0, 3);
+                int r = ((int (__cdecl*)(int, int))0x0070D390)(0, 3);
                 Log("pause: in-game menu opened for pad %d (UI_SetActiveMenu -> %d, menu state %d)", s_pauseOwner, r, UiMenuState());
             }
             s_pauseSeen = GetTickCount();
@@ -348,7 +348,7 @@ static void Lobby_MenuMerge() {
     }
 }
 
-// replaces the call at 0x77D204 (frame input function 0x77D200)
+// replaces the call at 0x77D1D4 (frame input function 0x77D1D0)
 extern "C" void __cdecl Hook_GPadUpdate(void) {
     // Phase 7: the frame input function also runs inside Ctx_Set(lc) for joined clients (Hook_InFrame).
     // There "pad 0" is that client's controller slot, already polled below in context 0: don't poll again.

@@ -2,10 +2,10 @@
 //
 // On PC the renderer's multi-view paths are incomplete: every 3D view goes through the full-screen
 // post-process chain into the whole backbuffer, and the 'letterbox' copy that should place a smaller
-// view (0x423FC0) maps it wrong. So each local client's view is submitted as its own frame
+// view (0x423FA0) maps it wrong. So each local client's view is submitted as its own frame
 // (vp_end_mode=1) and rendered full screen. Its projection still has the split view's aspect, so the
 // image is stretched. On the render thread, just before that submission's 2D stage
-// (0x43CB80), the backbuffer is scaled into the view's rectangle of a composite texture, and the
+// (0x43CB60), the backbuffer is scaled into the view's rectangle of a composite texture, and the
 // composite goes back into the backbuffer. The 2D stage then draws the view's HUD on top. After the 2D
 // stage the backbuffer is saved as the new composite, so the next view's full-screen 3D doesn't erase
 // it. All drawing happens in a private ID3D11DeviceContextState, so the game's cached D3D state stays
@@ -169,7 +169,7 @@ void Blit(int x, int y, int w, int h) {
 
 bool ViewRect(int* r) {
     uint32_t fd = *(uint32_t*)0x0350C884;
-    // the view this submission draws: index +0x474208 of +0x47420C (RB_Draw3D 0x43C630; with vp_keep_view_index
+    // the view this submission draws: index +0x474208 of +0x47420C (RB_Draw3D 0x43C610; with vp_keep_view_index
     // the index runs 0..n-1 over a frame's submissions, as on the console)
     if (!fd) return false;
     uint32_t n = *(uint32_t*)(fd + 0x47420C), i = *(uint32_t*)(fd + 0x474208);
@@ -228,7 +228,7 @@ static void Compose_Post2D() {
     s_active = false;
 }
 
-// patches rb_2d_hook (render thread 0x43CE1E) and rb_2d_hook_inline (0x41C924): call 0x43CB80
+// patches rb_2d_hook (render thread 0x43CDFE) and rb_2d_hook_inline (0x41C904): call 0x43CB60
 volatile uint32_t g_viewPendingFd = 0;
 volatile DWORD g_renderTid = 0;
 static void CmdLog_Install();
@@ -240,7 +240,7 @@ extern "C" void __cdecl Hook_Rb2D(void) {
     if (bfd && bfd == g_viewPendingFd) InterlockedCompareExchange((volatile LONG*)&g_viewPendingFd, 0, (LONG)bfd);
     Compose_Pre2D();
     // With vp_keep_view_index a frame's submissions carry view index 0..3 (count = index + 1). The 2D stage
-    // (0x43CB80 -> 0x425940) runs every view's own 2D list [0..count) and then the HUD list of view 0, which in
+    // (0x43CB60 -> 0x425920) runs every view's own 2D list [0..count) and then the HUD list of view 0, which in
     // this ping-pong buffer is another submission's (stale) view: HUDs were drawn twice and in the wrong view.
     // The console's 2D pass handles only the view just drawn; show the stage that view alone.
     uint32_t* pCount = bfd ? (uint32_t*)(bfd + 0x47420C) : nullptr;
@@ -255,7 +255,7 @@ extern "C" void __cdecl Hook_Rb2D(void) {
         *pIndex = 0;
         shifted = true;
     }
-    ((void (__cdecl*)(void))0x0043CB80)();
+    ((void (__cdecl*)(void))0x0043CB60)();
     if (shifted) { *pCount = sCount; *pViews = sViews; *pIndex = sIndex; }
     Compose_Post2D();
 }
@@ -266,11 +266,11 @@ bool Compose_Enabled() {
     return enabled && !s_failed;
 }
 
-// patches postfx_view_quad_hook*: the post chain's (0x460530) last quad of the flame, revive/downed and
-// other screen effects. 0x433D00(material, viewInfo) draws it in the view's rectangle: quad at 0,0 of size
+// patches postfx_view_quad_hook*: the post chain's (0x460520) last quad of the flame, revive/downed and
+// other screen effects. 0x433CE0(material, viewInfo) draws it in the view's rectangle: quad at 0,0 of size
 // viewInfo+0x168/+0x16C with UVs from the view rect (+0x160). On PC every 3D view is rendered full screen and
 // the compositor shrinks it afterwards, so that quad showed as a view-sized copy in the top-left corner of a
-// burning or downed player's view (the "inset glitch"). The game's own full-screen variant 0x433C60(material)
+// burning or downed player's view (the "inset glitch"). The game's own full-screen variant 0x433C40(material)
 // is what a single full-screen view gets, so it is used while the compositor is on.
 extern "C" void __cdecl Hook_PostFxViewQuad(uint32_t material, uint32_t viewInfo) {
     static int dbg = -1, n = 0;
@@ -280,29 +280,29 @@ extern "C" void __cdecl Hook_PostFxViewQuad(uint32_t material, uint32_t viewInfo
         const char* nm = (material && Mem_Readable((void*)material, 4) && Mem_Readable(*(void**)material, 1)) ? *(const char**)material : "?";
         Log("postfx quad: material %08X '%s' from %p, s_active %d", material, nm, __builtin_return_address(0), (int)s_active);
     }
-    if (Compose_Enabled()) { ((void (__cdecl*)(uint32_t))0x00433C60)(material); return; }
-    ((void (__cdecl*)(uint32_t, uint32_t))0x00433D00)(material, viewInfo);
+    if (Compose_Enabled()) { ((void (__cdecl*)(uint32_t))0x00433C40)(material); return; }
+    ((void (__cdecl*)(uint32_t, uint32_t))0x00433CE0)(material, viewInfo);
 }
 
-// patch letterbox_hook: 0x425940's call to the single smaller-view letterbox (0x423FC0). The compositor
+// patch letterbox_hook: 0x425920's call to the single smaller-view letterbox (0x423FA0). The compositor
 // places views itself, so the letterbox (clear + misplaced quad) is skipped while it is on.
 extern "C" void __cdecl Hook_Letterbox(void) {
     if (Compose_Enabled()) return;
-    ((void (__cdecl*)(void))0x00423FC0)();
+    ((void (__cdecl*)(void))0x00423FA0)();
 }
 
-// patch views_late_hook: the 2D stage's call to 0x425940 (letterbox + per-view late pass). Debug captures only.
+// patch views_late_hook: the 2D stage's call to 0x425920 (letterbox + per-view late pass). Debug captures only.
 extern "C" void __cdecl Hook_ViewsLate(void) {
     static int skip = -1, raw = -1;
     if (skip < 0) { skip = Config_Int("compose_skip_late", 0); raw = Config_Int("compose_rawshot", 0); }
-    if (!skip) ((void (__cdecl*)(void))0x00425940)();
+    if (!skip) ((void (__cdecl*)(void))0x00425920)();
     if (raw >= 2 && s_active && Shot_Pending()) {
         ID3D11Texture2D* bb = BackBuffer();
         if (bb) { Shot_SaveTexture(bb, "late_"); bb->Release(); }
     }
 }
 
-// patch stretchpic_log_hook*: calls of R_AddCmdDrawStretchPic 0x41CF20(x, y, w, h, s0, t0, s1, t1, f9, color, material).
+// patch stretchpic_log_hook*: calls of R_AddCmdDrawStretchPic 0x41CF00(x, y, w, h, s0, t0, s1, t1, f9, color, material).
 // Debug only (stretchpic_log=1): logs each distinct material drawn at least 400x200 pixels.
 extern "C" void __cdecl Hook_StretchPicLog(float x, float y, float z, float w, float h, float s0, float t0, float s1,
                                            float t1, const float* color, uint32_t material) {
@@ -329,12 +329,12 @@ extern "C" void __cdecl Hook_StretchPicLog(float x, float y, float z, float w, f
                 nm, x, y, w, h, c[0], c[1], c[2], c[3], ra, Ctx_Current(), cs);
         }
     }
-    ((void (__cdecl*)(float, float, float, float, float, float, float, float, float, const float*, uint32_t))0x0041CF20)(
+    ((void (__cdecl*)(float, float, float, float, float, float, float, float, float, const float*, uint32_t))0x0041CF00)(
         x, y, z, w, h, s0, t0, s1, t1, color, material);
 }
 
-// Debug (view_list_skip bitmask): skip one of the per-view 2D lists 0x424980 draws.
-// 1 = 0x42BDD0 (view+0x7AC), 2 = 0x440B60 (view+0x8A8), 4 = 0x43C580 (view+0x780). Register args, no stack args.
+// Debug (view_list_skip bitmask): skip one of the per-view 2D lists 0x424960 draws.
+// 1 = 0x42BDB0 (view+0x7AC), 2 = 0x440B40 (view+0x8A8), 4 = 0x43C560 (view+0x780). Register args, no stack args.
 extern "C" volatile int g_viewListSkip = -1;
 extern "C" void __cdecl ViewListSkipInit(void) { if (g_viewListSkip < 0) g_viewListSkip = Config_Int("view_list_skip", 0); }
 #define VIEW_LIST_HOOK(name, bit, target)                                                              \
@@ -345,12 +345,12 @@ extern "C" void __cdecl ViewListSkipInit(void) { if (g_viewListSkip < 0) g_viewL
                          "testl $" #bit ", _g_viewListSkip\n\tjnz 1f\n\t"                              \
                          "jmp *_" #name "_target\n1:\n\tret");                                         \
     }
-VIEW_LIST_HOOK(Hook_ViewList1, 1, 0x0042BDD0)
-VIEW_LIST_HOOK(Hook_ViewList2, 2, 0x00440B60)
-VIEW_LIST_HOOK(Hook_ViewList4, 4, 0x0043C580)
+VIEW_LIST_HOOK(Hook_ViewList1, 1, 0x0042BDB0)
+VIEW_LIST_HOOK(Hook_ViewList2, 2, 0x00440B40)
+VIEW_LIST_HOOK(Hook_ViewList4, 4, 0x0043C560)
 
-// Debug (cmd_log=1, cmd_skip_type=N): wraps the 2D command dispatch table 0xC5EB90 (33 entries, called as
-// handler(&cmdPtr) by 0x43C580) to log each distinct command (type, first dword) run in a composited view's 2D
+// Debug (cmd_log=1, cmd_skip_type=N): wraps the 2D command dispatch table 0xC5F230 (33 entries, called as
+// handler(&cmdPtr) by 0x43C560) to log each distinct command (type, first dword) run in a composited view's 2D
 // stage, and optionally to skip one command type there.
 typedef void (__cdecl* CmdFn)(void**);
 static CmdFn s_cmdOrig[33];
@@ -382,7 +382,7 @@ static void CmdLog_Install() {
     done = true;
     if (!Config_Int("cmd_log", 0)) return;
     s_cmdSkip = Config_Int("cmd_skip_type", -1);
-    uint32_t* tab = (uint32_t*)0x00C5EB90;
+    uint32_t* tab = (uint32_t*)0x00C5F230;
     DWORD old;
     VirtualProtect(tab, 33 * 4, PAGE_READWRITE, &old);
     for (int i = 0; i < 33; i++) {

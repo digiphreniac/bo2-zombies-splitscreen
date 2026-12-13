@@ -75,22 +75,22 @@ uint32_t Lc_Block0(int i) { return s_cur ? s_blk[i] : *(uint32_t*)kBlocks[i].ptr
 int Ctx_Current() { return s_cur; }
 
 // The DObj pool (animated models: players, zombies, weapons, props) is one pool of 2047 for the whole game:
-// server entities and every local client's entities take their DObjs from it (alloc 0x6CA8A0, free count
+// server entities and every local client's entities take their DObjs from it (alloc 0x6CA6A0, free count
 // 0x254D0C8, flags 0x250E8C8, DObjs 0x250F0C8 + handle * 0x7C). Each player's view has its own copy of every
 // entity's model, so with 4 players on TranZit about 4 x 450 + 200 were in use and a zombie wave ended the game
-// with "No free DObjs" (Com_Error from 0x6CA9A1). The pool moves to a buffer of kDObjs; only the 6 pool functions
-// at 0x6CA880..0x6CABB6 address it, and handles are 16-bit (signed) in the entity maps, so up to 0x7FFF fits.
+// with "No free DObjs" (Com_Error from 0x6CA7A1). The pool moves to a buffer of kDObjs; only the 6 pool functions
+// at 0x6CA680..0x6CA9B6 address it, and handles are 16-bit (signed) in the entity maps, so up to 0x7FFF fits.
 static const uint32_t kDObjs = 0x2000;
 static void DObjPool_Grow() {
     struct Site { uint32_t at, old; int what; };   // what: 0 DObjs, 1 flags, 2 count, 3 count - 1
     static const Site kSites[] = {
-        {0x006CA895, 0x0250F0C8, 0}, {0x006CA958, 0x0250F0C8, 0}, {0x006CA9D2, 0x0250F0C8, 0},
-        {0x006CAA0E, 0x0250F0C8, 0}, {0x006CAA94, 0x0250F0C8, 0}, {0x006CAAF8, 0x0250F0C8, 0},
-        {0x006CABB1, 0x0250F0C8, 0},
-        {0x006CA8C0, 0x0250E8C8, 1}, {0x006CA8E0, 0x0250E8C8, 1}, {0x006CA901, 0x0250E8C8, 1},
-        {0x006CAA8B, 0x0250E8C8, 1}, {0x006CAAEF, 0x0250E8C8, 1}, {0x006CAB27, 0x0250E8C8, 1},
-        {0x006CA8B8, 0x800, 2}, {0x006CA8CB, 0x800, 2}, {0x006CAB20, 0x800, 2},   // search limits, flags memset
-        {0x006CAB3D, 0x7FF, 3},                                                     // free count at init
+        {0x006CA695, 0x0250F0C8, 0}, {0x006CA758, 0x0250F0C8, 0}, {0x006CA7D2, 0x0250F0C8, 0},
+        {0x006CA80E, 0x0250F0C8, 0}, {0x006CA894, 0x0250F0C8, 0}, {0x006CA8F8, 0x0250F0C8, 0},
+        {0x006CA9B1, 0x0250F0C8, 0},
+        {0x006CA6C0, 0x0250E8C8, 1}, {0x006CA6E0, 0x0250E8C8, 1}, {0x006CA701, 0x0250E8C8, 1},
+        {0x006CA88B, 0x0250E8C8, 1}, {0x006CA8EF, 0x0250E8C8, 1}, {0x006CA927, 0x0250E8C8, 1},
+        {0x006CA6B8, 0x800, 2}, {0x006CA6CB, 0x800, 2}, {0x006CA920, 0x800, 2},   // search limits, flags memset
+        {0x006CA93D, 0x7FF, 3},                                                     // free count at init
     };
     const int n = sizeof(kSites) / sizeof(kSites[0]);
     uint32_t at[sizeof(kSites) / sizeof(kSites[0])];
@@ -153,12 +153,12 @@ void Lc_Init() {
 
     if (Config_Int("lc_selftest", 0)) {
         // context round trip: every field must be back to its context-0 value
-        uint64_t before = Fnv1a64((const void*)0x401000, 0x6FE245), after = 0;
+        uint64_t before = Fnv1a64((const void*)0x401000, 0x6FE265), after = 0;
         bool a = Ctx_Set(1);
-        uint64_t mid = Fnv1a64((const void*)0x401000, 0x6FE245);
+        uint64_t mid = Fnv1a64((const void*)0x401000, 0x6FE265);
         uint32_t self = *(uint32_t*)(Reloc_Slot(kGLocalClients, 1) + 4);
         bool b = Ctx_Set(0);
-        after = Fnv1a64((const void*)0x401000, 0x6FE245);
+        after = Fnv1a64((const void*)0x401000, 0x6FE265);
         Log("lc_selftest: ctx 1 %s (text changed %s, g_localClients[1].self %u), ctx 0 %s, text %s",
             a ? "ok" : "FAILED", mid != before ? "yes" : "NO", self, b ? "ok" : "FAILED",
             after == before ? "restored" : "DIFFERS");
@@ -242,12 +242,12 @@ static void SkelStat(int lc) {
     }
 }
 
-// Player IK states (feet / weapon hand; 0x7C7F70, IK_FindFreeIKState 0x7C7C70): one block of 18 x 0xF90 per local
+// Player IK states (feet / weapon hand; 0x7C8330, IK_FindFreeIKState 0x7C8030): one block of 18 x 0xF90 per local
 // client, block pointers at 0x2B353D8[lc] (index -1 is the server's). A state belongs to an entity number and
 // holds the DObj it was last used with (+0x10); each DObj caches its state at +0x74. On PC every client's DObjs
 // are local client 0's, so all players' DObjs of one character shared one state, which pointed at whichever DObj
 // used it last. When one client rebuilt its DObj of that player (weapon change, e.g. the RPG), another client's
-// skeleton job followed the state to the half-built DObj (models 0) and crashed (0x7C90A3 via 0x7C79C0; likely
+// skeleton job followed the state to the half-built DObj (models 0) and crashed (0x7C9463 via 0x7C7D80; likely
 // also the crash when 3 players joined at once). ik_per_client=1: each client context gets its own block.
 static const uint32_t kIkBlocks = 0x02B353D8, kIkBlockSize = 0x12 * 0xF90;
 static uint32_t s_ikBlock[8];
@@ -262,20 +262,20 @@ static void IkSwap(int from, int to) {
     }
     *p = to ? s_ikBlock[to & 7] : s_ikBlock[0];
 }
-// IK state lookup (0x7C7F70(entityNum, dobj, create), 5 call sites, patches ik_get_hook*). The DObj caches its
+// IK state lookup (0x7C8330(entityNum, dobj, create), 5 call sites, patches ik_get_hook*). The DObj caches its
 // state at +0x74 and the fast path trusts it while state[1] (entity) and state[3] (DObj client byte +0x70) match,
 // without checking state[4] (the DObj the state was last pointed at). ik_log=1 logs (diagnosis): a DObj taking a
 // state that another DObj held ("steal"), and a DObj using a state whose DObj is another one ("shared").
 extern "C" uint32_t __cdecl Hook_IkGetState(int ent, uint32_t dobj, int create) {
     typedef uint32_t (__cdecl* Fn)(int, uint32_t, int);
     static int log = -1; if (log < 0) log = Config_Int("ik_log", 0);
-    if (!log || !dobj) return ((Fn)0x007C7F70)(ent, dobj, create);
+    if (!log || !dobj) return ((Fn)0x007C8330)(ent, dobj, create);
     uint32_t cached = *(uint32_t*)(dobj + 0x74);
     int c = *(signed char*)(dobj + 0x70);
     uint32_t blk = (c >= -1 && c < 8) ? ((uint32_t*)0x02B353D8)[c] : 0;
     uint32_t slot = (blk && ent >= 0 && ent < 0x12) ? blk + (uint32_t)ent * 0xF90 : 0;
     uint32_t slotUsed = slot ? *(uint32_t*)slot : 0, slotDobj = slot ? *(uint32_t*)(slot + 0x10) : 0;
-    uint32_t r = ((Fn)0x007C7F70)(ent, dobj, create);
+    uint32_t r = ((Fn)0x007C8330)(ent, dobj, create);
     static volatile LONG nSteal, nShared, nNew;
     if (!r) return r;
     uint32_t rDobj = *(uint32_t*)(r + 0x10);
@@ -293,7 +293,7 @@ extern "C" uint32_t __cdecl Hook_IkGetState(int ent, uint32_t dobj, int create) 
     }
     return r;
 }
-// IK solve per DObj (0x7CA070(dobj) -> applied, from the skeleton jobs; patches ik_solve_hook1-3).
+// IK solve per DObj (0x7CA430(dobj) -> applied, from the skeleton jobs; patches ik_solve_hook1-3).
 // ik_repair=1 (default): in split-screen, sometimes all of one view's player IK states (feet / weapon hand) hold
 // impossible pose data at +0x178..+0x2DC (values in the thousands, world-like coordinates, where the other views
 // hold model-space values near 1) and a wrong origin height at +0x2E8; the solve then pulls the left arm straight
@@ -310,7 +310,7 @@ static int IkSolveSlot(uint32_t dobj) {
     return -1;
 }
 extern "C" int __cdecl Hook_IkSolve(uint32_t dobj) {
-    int r = ((int (__cdecl*)(uint32_t))0x007CA070)(dobj) & 0xFF;
+    int r = ((int (__cdecl*)(uint32_t))0x007CA430)(dobj) & 0xFF;
     static int log = -1; if (log < 0) log = Config_Int("ik_log", 0);
     static int repair = -1; if (repair < 0) repair = Config_Int("ik_repair", 1);
     uint32_t st = dobj ? *(uint32_t*)(dobj + 0x74) : 0;
@@ -327,7 +327,7 @@ extern "C" int __cdecl Hook_IkSolve(uint32_t dobj) {
                 Log("ik: repair #%ld view %d ent %d dobj %08X state %08X: bad cached pose, IK skipped", k, s_cur,
                     *(int*)(st + 4), dobj, st);
             if (repair >= 2) {
-                ((void (__cdecl*)(uint32_t))0x007C7B80)(st);   // set the state up again from the DObj
+                ((void (__cdecl*)(uint32_t))0x007C7F40)(st);   // set the state up again from the DObj
                 *(int*)(st + 0x554) = 0; *(int*)(st + 0x55C) = 0;   // and re-evaluate it on the next solve
             }
             r = 0;   // not applied: the skeleton keeps the animation's pose
@@ -339,7 +339,7 @@ extern "C" int __cdecl Hook_IkSolve(uint32_t dobj) {
     }
     return r;
 }
-// Per-frame IK update 0x7C7700(cg time, localClientNum, 0), called by each player's frame (0x5251D0 at 0x525433,
+// Per-frame IK update 0x7C7AC0(cg time, localClientNum, 0), called by each player's frame (0x525150 at 0x5253B3,
 // patch ik_frame_hook): passthrough. Inside a client context the frame passes 0, so the update stamps the time on
 // the current client's block (entry 0 with ik_per_client); the remap below is a guard for a frame that passes its
 // real number (never seen). ik_log=1 dumps each view's player states every 600 frames, ik_log=2 also writes this
@@ -350,7 +350,7 @@ extern "C" void __cdecl Hook_IkFrame(int time, int lc, int p3) {
         static int logged; if (!logged++) Log("ik: frame update for client %d runs on its own block", lc);
         lc = 0;
     }
-    ((void (__cdecl*)(int, int, int))0x007C7700)(time, lc, p3);
+    ((void (__cdecl*)(int, int, int))0x007C7AC0)(time, lc, p3);
     static int log = -1; if (log < 0) log = Config_Int("ik_log", 0);
     static uint32_t last[8];
     int v = s_cur & 7;
@@ -367,7 +367,7 @@ extern "C" void __cdecl Hook_IkFrame(int time, int lc, int p3) {
                 *(uint32_t*)(s + 0x14), s[0x548], *(int*)(s + 0x1C), *(int*)(s + 0x554), *(int*)(s + 0x55C),
                 *(uint32_t*)(s + 0x558), si >= 0 ? s_ikSolveYes[si] : -1L, si >= 0 ? s_ikSolveNo[si] : -1L);
         }
-        int freeInfo = 0;   // XAnim info pool (0x2A8F208, 0x40 each, free list from entry 0's +2; 0x789170 allocates)
+        int freeInfo = 0;   // XAnim info pool (0x2A8F208, 0x40 each, free list from entry 0's +2; 0x789150 allocates)
         for (uint16_t i = *(uint16_t*)0x02A8F20A; i && freeInfo < 70000; i = *(uint16_t*)(0x02A8F20A + (uint32_t)i * 0x40)) freeInfo++;
         Log("ik: view %d time %d frame-arg %d block %08X anim info free %d%s", s_cur, time, lc, blk, freeInfo, buf);
         // ik_log=2: this view's client infos 0-3 (cg + 0x69A60, 0x808 each) to t6mod_ci_v<view>.bin
@@ -406,7 +406,7 @@ static void IkReset(int lc) {   // a dropped client's states point at DObjs the 
 }
 // Per-player FX systems (fx_per_client=1, default). The game allocates one FX system, effect buffer and marks
 // system per local client (fx_systemPool 0x20D2864, fx_systemBufferPool 0x20D286C, fx_marksSystemPool 0x20D2868;
-// count at 0x20D2860, the client count the mod raises), but the PC lookup 0x5C3120 and every spawn / init / kill
+// count at 0x20D2860, the client count the mod raises), but the PC lookup 0x5C2ED0 and every spawn / init / kill
 // function read element 0 only. Inside client lc's context the three pool pointers now point at element lc, the same
 // way as cgArray: each player's CG_Init sets up its own system (it used to wipe the shared one), each player's
 // client scripts, entity events, weapons and impacts spawn into it, and each player's frame updates and draws it with
@@ -421,7 +421,7 @@ int FxPerClient() { static int v = -1; if (v < 0) v = Config_Int("fx_per_client"
 // cells are all out of view). The renderer has them per local client: the linked flag per entity (byte array
 // *0x3346500[lc]), the link data per entity (*0x34ADC98[lc]) and, in every world cell row (world 0x34CC580 +
 // 0x180, 0x400 bytes per row, 2 rows per cell), a bit slice of 0x34C7620 / 32 words at lc * that size. The PC
-// sets up one local client (0x5520D7) and every player's CG links as client 0, so the players shared one slice.
+// sets up one local client (0x5520E7) and every player's CG links as client 0, so the players shared one slice.
 // Their client entities (numbers 0x400+: zbarrier pieces, client models) get numbers in the order each player's
 // CG made them, so the same number is a different object per player: player 1's board piece at the depot and
 // players 2-4's mystery box piece at the diner. Whoever linked last won, and the box, linked once where it stands,
@@ -473,7 +473,7 @@ static void RenderLinkSwap(int from, int to) {
 
 // Slave lights. Client scripts make the map's lights once, for player 1 (the master, with the script-driven mixer),
 // and for each other player a copy marked with makelightslave(pl). On PC the mixer table (0x106A844, 0x19C per
-// light, master centity at +0) has no slave slots, so makelightslave (0x4FDB60) drops the copy: players 2-4 kept
+// light, master centity at +0) has no slave slots, so makelightslave (0x4FDAE0) drops the copy: players 2-4 kept
 // the map's default light (TranZit's power-off lamps lit for them only). The mod remembers each slave and copies
 // the master's light state (colour, intensity, radius: centity +0x1B0 and +0x230, as makelight sets them) each frame.
 struct LightSlave { uint16_t ent; int16_t pl; uint8_t lc; int16_t master; };
@@ -533,10 +533,10 @@ static void LightSlaveSync() {
 // *0x31708C4 ("LUIFrontendElements", same layout: 0xC00 x 0x148, free list next[i] at +0xF6000, head and
 // generation at +0xF7800 = 0x0C010000); animation states likewise (static 0x3268100?, overflow *0x31708C8,
 // 0xE40 entries, next at +0xB2200, +0xB3E80 = 0x0E410000). The game makes the overflow pools only in the menus
-// (0x935530) and frees them on entering a match (0x9355B0 -> 0x929140). One player's HUD fits the static pool;
+// (0x9359E0) and frees them on entering a match (0x935A60 -> 0x929600). One player's HUD fits the static pool;
 // four HUDs on Mob of the Dead and Origins did not: Com_Error "Failed to allocate from element pool" in player
 // 4's context ended the match. In a match the mod gives the game overflow pools of its own (lui_overflow_pools,
-// 1), built the way 0x92B8F0 builds them. Only while the game has none (pointer 0: no element lives in one);
+// 1), built the way 0x92BDB0 builds them. Only while the game has none (pointer 0: no element lives in one);
 // the menus replace the pointers with their own again.
 static void LuiPoolStatic(uint8_t* p, uint32_t freeOfs, int n, uint32_t headOfs) {
     memset(p, 0, freeOfs);
@@ -619,13 +619,13 @@ bool Ctx_Set(int lc) {
     if (s_max < 2 || lc < 0 || lc >= s_max) return false;
     if (lc == s_cur) return true;
     // Render jobs (dobj_skel / dobj_skin / model_skel on the JQ workers) call client code that reads the
-    // relocated fields and the cl/cg block pointers; switching under them crashed a worker (0x7C90A3 via
-    // 0x55A6A0). Wait until they are idle, as the frontend handoff does (0x41C760 -> 0x753050).
+    // relocated fields and the cl/cg block pointers; switching under them crashed a worker (0x7C9463 via
+    // 0x55A6D0). Wait until they are idle, as the frontend handoff does (0x41C740 -> 0x752F70).
     static int waitJobs = -1;
     if (waitJobs < 0) waitJobs = Config_Int("ctx_wait_jobs", 1);
-    // The render thread runs a submitted view's frontend (R_AddDObjSurfacesCamera -> dobj_skin jobs -> 0x55A730,
+    // The render thread runs a submitted view's frontend (R_AddDObjSurfacesCamera -> dobj_skin jobs -> 0x55A760,
     // which reads the cl block pointer) after the handoff returned, so idle jobs at this moment are not enough
-    // (crash 0x7C9EBC): first wait until the render thread has drawn the last submitted view (Hook_Rb2D).
+    // (crash 0x7CA27C): first wait until the render thread has drawn the last submitted view (Hook_Rb2D).
     if (waitJobs && GetCurrentThreadId() == g_mainTid) {
         DWORD t0 = GetTickCount();
         while (g_viewPendingFd) {
@@ -636,7 +636,7 @@ bool Ctx_Set(int lc) {
             Sleep(0);
         }
         int spins = 0;
-        while (!((int (__cdecl*)(void))0x00753050)()) {
+        while (!((int (__cdecl*)(void))0x00752F70)()) {
             Sleep(0);
             if (++spins > 200000) { static int w; if (w++ < 5) Log("ctx: render jobs still busy after %d spins", spins); break; }
         }
@@ -685,7 +685,7 @@ bool Ctx_Set(int lc) {
     }
     for (int i = 0; i < kNumBlocks; i++)
         if (s_blk[i]) *(uint32_t*)kBlocks[i].ptr = s_blk[i] + (uint32_t)lc * kBlocks[i].stride;
-    // net_qport: the client code adds the (folded, now 0) client number to it for the netchan (0x5548A0)
+    // net_qport: the client code adds the (folded, now 0) client number to it for the netchan (0x5548D0)
     *(uint32_t*)kNetQport = s_qport0 + (uint32_t)lc;
     FxSwap(lc);
     // HUD visibility bits (0x28A5F28, 8 bytes per local client, not in the relocated arrays): inside a context
@@ -698,20 +698,20 @@ bool Ctx_Set(int lc) {
         *vb = s_visBits[lc & 7];
     }
     RenderLinkSwap(s_cur, lc);
-    // The points HUD (0x94D910 -> 0x94C650 "hud_update_competitive_scoreboard") compares each player's score
+    // The points HUD (0x94DDB0 -> 0x94CAF0 "hud_update_competitive_scoreboard") compares each player's score
     // with that cache and sends the event only on a change, so shared, the first client to see a change took it
     // and the others' HUDs kept the old points (players 2 and 4 stuck at 500). Same per-client swap.
     memcpy(s_scoreCache[s_cur & 7], (const void*)kScoreCache, kScoreCacheSize);
     memcpy((void*)kScoreCache, s_scoreCache[lc & 7], kScoreCacheSize);
-    // The burn screen effect (setburn 0x4B0460) keeps its start and end time there. Each client's frame checks
-    // the end (0x4B23F0) and stops the effect (0x4B04B0: clears the timer, fades the cg's flame overlay out).
+    // The burn screen effect (setburn 0x4B0430) keeps its start and end time there. Each client's frame checks
+    // the end (0x4B23C0) and stops the effect (0x4B0480: clears the timer, fades the cg's flame overlay out).
     // Shared, client 0's check found client k's burn over first and cleared it while stopping its own (unlit)
     // overlay, so client k's overlay never got its stop: a burning player's view stayed orange for good.
     memcpy(s_burnState[s_cur & 7], (const void*)kBurnState, kBurnStateSize);
     memcpy((void*)kBurnState, s_burnState[lc & 7], kBurnStateSize);
     // The UI's active menu (0x2875EB0 + 0x21D0: 0 none, 3 in-game menu of the player who paused, 0x19 the
-    // "paused" menu of the others). The console keeps one per local client (UI_SetActiveMenu 0x70D370 opens 3
-    // for the pauser and 0x19 for everyone else, closes them all together); PC's 0x705620 returns the one block
+    // "paused" menu of the others). The console keeps one per local client (UI_SetActiveMenu 0x70D390 opens 3
+    // for the pauser and 0x19 for everyone else, closes them all together); PC's 0x705640 returns the one block
     // for every client. Each client has its own value here, so the console's split pause works per context.
     {
         s_uiMenu[s_cur & 7] = *(int*)kUiActiveMenu;
@@ -728,7 +728,7 @@ bool Ctx_Set(int lc) {
 // End of the game in one full-screen view (endgame_fullscreen=1). On the console every view shows the game over
 // text and the intermission camera in its own view; all players get the same intermission camera, so
 // the mod shows client 0's view alone once the intermission starts. Our _globallogic.gsc sets the dvar
-// t6mod_endgame (registered here: Dvar_RegisterInt 0x757CF0(name, default, min, max, flags, desc)) to 1 when the
+// t6mod_endgame (registered here: Dvar_RegisterInt 0x757B90(name, default, min, max, flags, desc)) to 1 when the
 // intermission starts and to 0 when a match starts.
 static uint32_t s_endDvar = 0;
 static bool s_endSolo = false;
@@ -747,28 +747,28 @@ static void EndGameUpdate(void) {
     // so their script HUD keeps only the ammo
     static uint32_t luiDvar = 0;
     if (!luiDvar)
-        luiDvar = ((uint32_t (__cdecl*)(const char*, int, int, int, int, const char*))0x00757CF0)(
+        luiDvar = ((uint32_t (__cdecl*)(const char*, int, int, int, int, const char*))0x00757B90)(
             "t6mod_luihud", LuiPerClient() ? 1 : 0, 0, 1, 0, "t6mod: players 2-4 have the game's HUD");
     // t6mod_mark (test, set by our _globallogic.gsc as the match start flags fire): logged with a timestamp
     static uint32_t markDvar = 0; static int markPrev = 0;
     if (!markDvar)
-        markDvar = ((uint32_t (__cdecl*)(const char*, int, int, int, int, const char*))0x00757CF0)(
+        markDvar = ((uint32_t (__cdecl*)(const char*, int, int, int, int, const char*))0x00757B90)(
             "t6mod_mark", 0, 0, 1000, 0, "t6mod: match start marker (test)");
     if (markDvar) {
-        int m = ((int (__cdecl*)(uint32_t))0x00755E80)(markDvar);
+        int m = ((int (__cdecl*)(uint32_t))0x00755DA0)(markDvar);
         if (m != markPrev) { Log("mark: %d", m); markPrev = m; }
     }
     if (!on) return;
     if (!s_endDvar)
-        s_endDvar = ((uint32_t (__cdecl*)(const char*, int, int, int, int, const char*))0x00757CF0)(
+        s_endDvar = ((uint32_t (__cdecl*)(const char*, int, int, int, int, const char*))0x00757B90)(
             "t6mod_endgame", 0, 0, 1, 0, "t6mod: game over, show one full-screen view");
-    bool solo = s_endDvar && State(0) == 10 && ((int (__cdecl*)(uint32_t))0x00755E80)(s_endDvar) != 0;
+    bool solo = s_endDvar && State(0) == 10 && ((int (__cdecl*)(uint32_t))0x00755DA0)(s_endDvar) != 0;
     if (solo != s_endSolo) Log("endgame: %s", solo ? "one full-screen view (client 0)" : "split views");
     s_endSolo = solo;
     s_soloView = s_endSolo || pause;
 }
 
-// "Is this a split-screen game": 2+ local players in the game (PS3 IsSplitscreen 0x644bc0: more than one active
+// "Is this a split-screen game": 2+ local players in the game (PS3 IsSplitscreen 0x6448e0: more than one active
 // local client). Updated every main frame; read by the issplitscreen builtins (patches issplitscreen_hook_gsc,
 // issplitscreen_hook_csc, issplitscreen_player_hook). issplitscreen_scripts=0 keeps the PC's "false".
 extern "C" { volatile unsigned char g_splitNow = 0; volatile unsigned char g_splitPlayer = 0; }
@@ -824,20 +824,20 @@ extern "C" __attribute__((naked)) void Hook_IsSplitscreenPlayer(void) {
 }
 
 extern "C" unsigned char __cdecl Hook_ClientActiveInGame(int lc) {
-    unsigned char a = ((unsigned char (__cdecl*)(int))0x00966210)(lc);
+    unsigned char a = ((unsigned char (__cdecl*)(int))0x00966740)(lc);
     if (!a || lc == 0 || s_cur != 0) return a;
     if (s_soloView) return 0;
     return State(lc) == 10;
 }
 
-// Model lighting slot lookup for scene DObjs (patch mlight_share_hook, 0x409780 -> 0x457970). Each local player
+// Model lighting slot lookup for scene DObjs (patch mlight_share_hook, 0x409780 -> 0x457960). Each local player
 // keeps its own lighting handle per entity, so every view took its own slot for the same model; a slot is computed
 // once and then reused while the model stands still. On TranZit (2026-12-08) idle zombies and players were black in
 // views 2-4 and lit in view 1, even in two views watching from the same camera: their own slots held no usable
 // light (same light result as view 1's slot, black on screen). mlight_share=1 (default): a model at exactly the same
 // position (and with the same radius flag, which the lighting uses) as one looked up in the last 2 frames gets
-// that slot handed in first, so 0x457970 reuses it: one slot per model for all views, as with one player. A model
-// that moved gets a new slot as before (0x457970 checks the slot's stored position). mlight_log=1: diagnosis log.
+// that slot handed in first, so 0x457960 reuses it: one slot per model for all views, as with one player. A model
+// that moved gets a new slot as before (0x457960 checks the slot's stored position). mlight_log=1: diagnosis log.
 int MlGpuCompare(const uint16_t* slots, int n, char* out, int outsz);   // shot.cpp
 struct MlNew { uint16_t slot; uint8_t view, checked; uint32_t frame; int ent; float x, y, z; };
 static MlNew g_mlNew[4096];
@@ -856,7 +856,7 @@ static void MlCheckStaging(uint32_t view) {
         uint32_t nb = bfd ? *(uint32_t*)(bfd + 0x462C68) : 0, nf = fr ? *(uint32_t*)(fr + 0x462C68) : 0;
         char c[300]; int co = 0; c[0] = 0;
         for (int j = 0; j < nprev; j++) {
-            uint32_t s = prev[j] - 1u;   // patches and texels use slot - 1 (0x457970 returns index + 1)
+            uint32_t s = prev[j] - 1u;   // patches and texels use slot - 1 (0x457960 returns index + 1)
             uint32_t v = *(const uint32_t*)(st + ((s >> 5) & 0x7FFFFFC) * w + (s & 0x7F) * 16);
             int wb = -1, wf = -1;
             for (uint32_t k = 0; k < nb && k < 0x1000; k++) if (*(uint16_t*)(bfd + 0xDEC68 + k * 900) == s) { wb = k; break; }
@@ -942,7 +942,7 @@ extern "C" uint32_t __cdecl Hook_MLightLookup(float* org, float radius, uint32_t
     }
     uint16_t before = handle ? *handle : 0;
     typedef uint32_t (__cdecl* Lookup_t)(float*, float, uint32_t, uint16_t*, uint32_t*);
-    uint32_t r = ((Lookup_t)0x00457970)(org, radius, useRadius, handle, out);
+    uint32_t r = ((Lookup_t)0x00457960)(org, radius, useRadius, handle, out);
     // mlight_refill=1: a reused slot whose atlas block was never written (its patch was lost, seen for models that
     // stood still from the first frames of a split-screen match: black in views 2-4 for the whole time) gets a
     // new slot, so its lighting is computed and uploaded again. Slots made in the last few frames may still be
@@ -952,7 +952,7 @@ extern "C" uint32_t __cdecl Hook_MLightLookup(float* org, float radius, uint32_t
         if (r != before) s_slotFrame[r] = g_mainFrames;
         else if (refill && handle && g_splitNow && g_mainFrames - s_slotFrame[r] > 4 && MlSlotEmpty(r)) {
             *handle = 0;
-            uint32_t r2 = ((Lookup_t)0x00457970)(org, radius, useRadius, handle, out);
+            uint32_t r2 = ((Lookup_t)0x00457960)(org, radius, useRadius, handle, out);
             static volatile LONG nr = 0;
             if (InterlockedIncrement(&nr) <= 50) Log("mlight: slot %u had no lighting data, recomputed as slot %u (view %u)", r, r2, *(uint32_t*)0x03509DD0);
             if (r2 && r2 <= 8192) s_slotFrame[r2] = g_mainFrames;
@@ -1025,7 +1025,7 @@ extern "C" void __cdecl Hook_DObjSurfs(uint8_t* m, uint32_t slot, uint32_t b0, u
             Log("dobj counts (outside/inside) by view: %ld/%ld %ld/%ld %ld/%ld %ld/%ld %ld/%ld", cnt[0][0], cnt[0][1], cnt[1][0], cnt[1][1],
                 cnt[2][0], cnt[2][1], cnt[3][0], cnt[3][1], cnt[4][0], cnt[4][1]); }
     }
-    ((void (__cdecl*)(uint8_t*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t))0x004127D0)(m, slot, b0, a4, a5, a6, a7, a8);
+    ((void (__cdecl*)(uint8_t*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t))0x004127B0)(m, slot, b0, a4, a5, a6, a7, a8);
 }
 
 // The FOV calculation's cg_fov read (patch fov_per_client_hook): the game keeps one cg_fov for all local players
@@ -1034,7 +1034,7 @@ extern "C" void __cdecl Hook_DObjSurfs(uint8_t* m, uint32_t slot, uint32_t b0, u
 // cg_fov_default when cg_fov holds the third-person value another player's camera put there.
 extern "C" float __cdecl Hook_FovRead(uint32_t dvar) {
     typedef float (__cdecl* GetF)(uint32_t);
-    GetF get = (GetF)0x00755F90;
+    GetF get = (GetF)0x00755EB0;
     float v = get(dvar);
     static int on = -1; if (on < 0) on = Config_Int("fov_per_client", 1);
     uint32_t cg = *(uint32_t*)0x0105F75C;
@@ -1052,7 +1052,7 @@ extern "C" float __cdecl Hook_FovRead(uint32_t dvar) {
     return out;
 }
 
-// Last input device (patches last_input_hook_*): Input_SetLastInput 0x6BE700(localClient, device) changes a
+// Last input device (patches last_input_hook_*): Input_SetLastInput 0x6BE510(localClient, device) changes a
 // player's device (g_localClients +0x14: 0 gamepad, 1/2 mouse, 3 keyboard) once the new one was seen for 200 ms.
 // Its timer 0xC9026C is a single global, cleared by any call that names a player's current device: with several
 // local players, the others' input cleared it every frame and no player's device could change while anyone else
@@ -1065,7 +1065,7 @@ extern "C" void __cdecl Hook_SetLastInput(int lc, int device) {
     int* t = (int*)0x00C9026C;
     int who = s_cur & 3;
     *t = s_timer[who];
-    ((void (__cdecl*)(int, int))0x006BE700)(lc, device);
+    ((void (__cdecl*)(int, int))0x006BE510)(lc, device);
     s_timer[who] = *t;
 }
 
@@ -1099,14 +1099,14 @@ extern "C" void __cdecl Hook_MouseDelta(uint32_t cl, float* dx, float* dy) {
     ((void (__cdecl*)(uint32_t, float*, float*))0x00540FD0)(cl, dx, dy);
 }
 
-// Aim assist (patch aim_assist_hook): CL_GamepadMove 0x5438D0 calls 0x48EEA0(AimInput*, AimOutput*) when the
-// player is on a pad (gates 0x4C6460, 0x77C180). Per-client block 0xF86420 (relocated per player): +0x6C on,
+// Aim assist (patch aim_assist_hook): CL_GamepadMove 0x5438D0 calls 0x48EE80(AimInput*, AimOutput*) when the
+// player is on a pad (gates 0x4C6400, 0x77C150). Per-client block 0xF86420 (relocated per player): +0x6C on,
 // +0x1270 target count, +0x128E slowdown found (+0x1290 its target), +0x1274 auto-aim target, +0x12AC lock-on
-// target (0x3FF = none). Slowdown and lock-on also need 0x6BEFF0(0) != 1 (player 1's input type).
+// target (0x3FF = none). Slowdown and lock-on also need 0x6BEE00(0) != 1 (player 1's input type).
 // aim_log=1: counts per player how many frames each part engaged, logged every 600 frames. Measurement only.
 extern "C" void __cdecl Hook_AimAssist(uint32_t in, float* out) {
     float pitch0 = *(float*)(in + 0x4), yaw0 = *(float*)(in + 0x10);
-    ((void (__cdecl*)(uint32_t, float*))0x0048EEA0)(in, out);
+    ((void (__cdecl*)(uint32_t, float*))0x0048EE80)(in, out);
     static int on = -1; if (on < 0) on = Config_Int("aim_log", 0);
     if (!on) return;
     int c = s_cur & 3;
@@ -1123,8 +1123,8 @@ extern "C" void __cdecl Hook_AimAssist(uint32_t in, float* out) {
     turn[c] += (dp < 0 ? -dp : dp) + (dyw < 0 ? -dyw : dyw);
     if (g_mainFrames - last[c] >= 600) {
         last[c] = g_mainFrames;
-        int it = ((int (__cdecl*)(int))0x006BEFF0)(0);
-        auto db = [](uint32_t p) { uint32_t d = *(uint32_t*)p; return d ? (int)((char (__cdecl*)(uint32_t))0x00755E50)(d) : -1; };
+        int it = ((int (__cdecl*)(int))0x006BEE00)(0);
+        auto db = [](uint32_t p) { uint32_t d = *(uint32_t*)p; return d ? (int)((char (__cdecl*)(uint32_t))0x00755D70)(d) : -1; };
         Log("aim: client %d on %d, input type(0) %d, frames %u: targets %u, slowdown %u, lock-on %u, auto-aim %u, turn %.1f deg;"
             " dvars slowdown %d lockon %d autoaim %d script_disable %d; ads %08X +60 %d +62 %d +34 %08X",
             c, *(uint8_t*)(b + 0x6C), it, run[c], tgt[c], slow[c], lock[c], aim[c], turn[c],
@@ -1151,13 +1151,13 @@ static bool StrayDisconnect(const char* what) {
 }
 extern "C" void __cdecl Hook_ClDiscPacketError(int code, const char* msg) {
     if (StrayDisconnect("client 0")) return;
-    ((void (__cdecl*)(int, const char*))0x006C3990)(code, msg);
+    ((void (__cdecl*)(int, const char*))0x006C37A0)(code, msg);
 }
 extern "C" void __cdecl Hook_ClDiscPacketDrop(int lc) {
     if (StrayDisconnect("local client")) return;
     ((void (__cdecl*)(int))0x00551140)(lc);
 }
-// CL_Disconnect (0x5563F0(localClientNum, flag)), all 11 call sites (patches cl_disconnect_hook1-11): logs who
+// CL_Disconnect (0x556420(localClientNum, flag)), all 11 call sites (patches cl_disconnect_hook1-11): logs who
 // disconnected which client from which call site, in which context, with every client's state. 2026-12-08 play
 // test: mid-round black screen on TranZit, client 2 went to state 0 with no Com_Error and nothing else logged.
 extern "C" void __cdecl Hook_ClDisconnect(int lc, int flag) {
@@ -1166,24 +1166,24 @@ extern "C" void __cdecl Hook_ClDisconnect(int lc, int flag) {
     for (int k = 0; k < 4; k++) st[k] = k < s_max ? State(k) : -1;
     Log("cl_disconnect: client %d (flag %d) from %08X in context %d, client states %d %d %d %d, frame %u", lc, flag & 0xFF,
         site, s_cur, st[0], st[1], st[2], st[3], g_mainFrames);
-    ((void (__cdecl*)(int, int))0x005563F0)(lc, flag);
-    // Connecting to a new map (0x553CF0's disconnect, just before client 0 goes to CA_CONNECTING): drop packets left
+    ((void (__cdecl*)(int, int))0x00556420)(lc, flag);
+    // Connecting to a new map (0x553D20's disconnect, just before client 0 goes to CA_CONNECTING): drop packets left
     // in the clients' loopback queues by the last server. Client 0's queue is only read while it is active, so the
     // "disconnect" the old server sent each player at shutdown stayed queued at the menu and was the first packet
     // the next connect read: "Server Disconnected" on starting a second game (2026-12-09 play test).
     // Client 0 leaving a map in context 0: the dvars' live values are player 1's; drop the other players' values,
     // the next map starts shared again (as with one player).
     if (lc == 0 && s_cur == 0 && s_clDvarN) { Log("dvar: %d per-player client-script dvars back to shared", s_clDvarN); s_clDvarN = 0; }
-    if (site == 0x00553E0A && s_cur == 0) {
+    if (site == 0x00553E3A && s_cur == 0) {
         static int on = -1; if (on < 0) on = Config_Int("loopback_flush", 1);
         if (on) FlushClientLoopback();
     }
 }
 
-// LUI init's "is the front end up" check (patch lui_init_frontend_hook): 0x966260 is false while any local client
+// LUI init's "is the front end up" check (patch lui_init_frontend_hook): 0x966790 is false while any local client
 // is active and connecting or in a game. Player 1 alone decides (see the patch's desc).
 extern "C" unsigned char __cdecl Hook_LuiInitFrontend(void) {
-    unsigned char r = ((unsigned char (__cdecl*)(void))0x00966260)();
+    unsigned char r = ((unsigned char (__cdecl*)(void))0x00966790)();
     int st[4];
     for (int k = 0; k < 4; k++) st[k] = k < s_max ? State(k) : -1;
     unsigned char out = r;
@@ -1203,7 +1203,7 @@ extern "C" unsigned char __cdecl Hook_CgInitIsFirstClient(int lc) {
     return lc == 0 && s_cur == 0;
 }
 
-// FX_RewindTo (0x5CB780) call sites (patches fx_rewind_smoke_hook, fx_rewind_frame_hook). The PC game has one
+// FX_RewindTo (0x5CB4E0) call sites (patches fx_rewind_smoke_hook, fx_rewind_frame_hook). The PC game has one
 // FX system (fx_systemPool holds one, 0x20D2864) and every client uses it. A rewind stops every effect and
 // restarts only some of them; one-shot effects such as the wall-buy chalk drawings (client script playfx on
 // connect) stay gone. A joining client's first snapshot rewinds to that client's time, which wiped player 1's
@@ -1219,13 +1219,13 @@ extern "C" void __cdecl Hook_FxRewind(int lc, int time) {
             guard && s_cur != 0 ? " - skipped" : "");
     }
     if (guard && s_cur != 0) return;
-    ((void (__cdecl*)(int, int))0x005CB780)(lc, time);
+    ((void (__cdecl*)(int, int))0x005CB4E0)(lc, time);
 }
 
 // Effects bolted to the view model (patches fx_vm_spawn_hook, fx_vm_bolt_hook). A view model flash or shell
 // eject is spawned bolted to DObj handle 0x700, the view model of "local client 0". In a client lc context that
 // handle is client lc's view model (the handle map 0x254D0D0 is per client), and with one FX system every
-// player's frame moves every such effect onto its own gun before drawing it (0x5C9290 -> 0x5C9100 -> 0x75F630):
+// player's frame moves every such effect onto its own gun before drawing it (0x5C8FF0 -> 0x5C8E60 -> 0x75F3E0):
 // one player firing showed a muzzle flash on every player's gun. fx_vm_owner=1 (default): remember the context
 // that spawned each one, and in the other contexts' updates put it far below the map instead, so it draws only
 // in its owner's view (other players see their world-model flash, which the game spawns for them as usual).
@@ -1238,7 +1238,7 @@ typedef uint32_t (__cdecl* FxSpawn_t)(uint32_t, uint32_t, uint32_t, uint32_t, ui
 extern "C" uint32_t __cdecl Hook_FxSpawnBolted(uint32_t sys, uint32_t def, uint32_t time, uint32_t org, uint32_t axis,
         uint32_t dobj, uint32_t bone, uint32_t a8, uint32_t a9, uint32_t a10, uint32_t a11, uint32_t a12, uint32_t a13,
         uint32_t a14, uint32_t a15, uint32_t a16) {
-    uint32_t h = ((FxSpawn_t)0x005C4890)(sys, def, time, org, axis, dobj, bone, a8, a9, a10, a11, a12, a13, a14, a15, a16);
+    uint32_t h = ((FxSpawn_t)0x005C4640)(sys, def, time, org, axis, dobj, bone, a8, a9, a10, a11, a12, a13, a14, a15, a16);
     {   // fx_spawn_log=1 (debug): which context and call site spawns which effect
         static int on = -1; if (on < 0) on = Config_Int("fx_spawn_log", 0);
         static int lines;
@@ -1256,7 +1256,7 @@ extern "C" uint32_t __cdecl Hook_FxSpawnBolted(uint32_t sys, uint32_t def, uint3
     return h;
 }
 extern "C" void __cdecl Hook_FxBoltPos(uint8_t* eff, const float* boneMat, float* out) {
-    ((void (__cdecl*)(uint8_t*, const float*, float*))0x0075F630)(eff, boneMat, out);
+    ((void (__cdecl*)(uint8_t*, const float*, float*))0x0075F3E0)(eff, boneMat, out);
     if (!g_splitNow || !FxVmOwnerOn()) return;
     if (((*(uint32_t*)(eff + 0xB4) >> 10) & 0x7FF) != 0x700) return;
     uint32_t h = *(uint32_t*)(eff + 0xD4);
@@ -1270,7 +1270,7 @@ extern "C" void __cdecl Hook_FxBoltPos(uint8_t* eff, const float* boneMat, float
 // replaces the loading-screen thread's SCR_UpdateScreen call (patch loading_screen_hook)
 extern "C" void __cdecl Hook_LoadingScreenUpdate(void) {
     if (TryAcquireSRWLockShared(&s_ctxLock)) {
-        ((void (__cdecl*)(void))0x0055C5D0)();
+        ((void (__cdecl*)(void))0x0055C600)();
         ReleaseSRWLockShared(&s_ctxLock);
     } else {
         Sleep(5);
@@ -1295,10 +1295,10 @@ void __cdecl Cmd_T6modCtx(void) {
 
 // ---- Phase 7: joining client 1 and running its input ----
 // Game functions
-static const uint32_t kLocalClientSetControllerIndex = 0x006BE3C0;   // (lc, controller)
-static const uint32_t kLocalClientSetActive = 0x006BE480;            // (lc, bool): g_localClients flag bit 0
-static const uint32_t kCLSetLocalClientActive = 0x009664A0;          // (lc, bool): cl_localClients flag bit 0
-static const uint32_t kInputFrame = 0x0077D200;                      // pads -> key/axis events for controller 0
+static const uint32_t kLocalClientSetControllerIndex = 0x006BE1D0;   // (lc, controller)
+static const uint32_t kLocalClientSetActive = 0x006BE290;            // (lc, bool): g_localClients flag bit 0
+static const uint32_t kCLSetLocalClientActive = 0x009669D0;          // (lc, bool): cl_localClients flag bit 0
+static const uint32_t kInputFrame = 0x0077D1D0;                      // pads -> key/axis events for controller 0
 static const uint32_t kCLLocalClients = 0x010E7E10;
 
 static uint32_t s_inFrames = 0, s_ctxFrames = 0;
@@ -1329,7 +1329,7 @@ bool Lc_Join(int lc, int controller) {
     if (s_max < 2 || lc < 1 || lc >= s_max || s_cur != 0) return false;
     if (controller < 0 || controller >= Reloc_Slots()) return false;
     uint32_t e = Reloc_Slot(kGLocalClients, lc);
-    *(uint32_t*)(e + 4) = (uint32_t)lc;   // self: normally written by the (folded) init loop / swap 0x6BE8E0
+    *(uint32_t*)(e + 4) = (uint32_t)lc;   // self: normally written by the (folded) init loop / swap 0x6BE6F0
     ((void (__cdecl*)(int, int))kLocalClientSetControllerIndex)(lc, controller);
     ((void (__cdecl*)(int, char))kLocalClientSetActive)(lc, 1);
     ((void (__cdecl*)(int, unsigned char))kCLSetLocalClientActive)(lc, 1);
@@ -1354,22 +1354,22 @@ extern "C" int __cdecl CtrlToClientFix(int c) {
     if (s_cur && c != 0 && (uint32_t)c == s_saved[1]) return 0;
     return c;
 }
-// splice at 0x92CE40: [esp] = return into the function, [esp+4] caller, +8 name, +C value, +10 L
+// splice at 0x92D300: [esp] = return into the function, [esp+4] caller, +8 name, +C value, +10 L
 extern "C" __attribute__((naked)) void Hook_LuaIntParam(void) {
     __asm__ volatile("pushal\n\tpushl 44(%esp)\n\tpushl 44(%esp)\n\tcall _LuaIntParamFix\n\taddl $8, %esp\n\t"
                      "movl %eax, 44(%esp)\n\tpopal\n\t"
                      "movl 0x10(%esp), %ecx\n\tmovl 0x24(%ecx), %eax\n\tret");
 }
-// splice at 0x6BE5F0: [esp] = return into the function, [esp+4] caller, +8 controller
+// splice at 0x6BE400: [esp] = return into the function, [esp+4] caller, +8 controller
 extern "C" __attribute__((naked)) void Hook_CtrlToClient(void) {
     __asm__ volatile("pushal\n\tpushl 40(%esp)\n\tcall _CtrlToClientFix\n\taddl $4, %esp\n\t"
                      "movl %eax, 40(%esp)\n\tpopal\n\t"
                      "movl 8(%esp), %edx\n\txorl %ecx, %ecx\n\tret");
 }
-// splice at 0x671C10 (profile lookup): eax = controller; then the replaced cmp esi,-1 / jle 0x671C82
+// splice at 0x671930 (profile lookup): eax = controller; then the replaced cmp esi,-1 / jle 0x6719A2
 extern "C" __attribute__((naked)) void Hook_ProfileLookup(void) {
     __asm__ volatile("pushal\n\tpushl %eax\n\tcall _CtrlToClientFix\n\taddl $4, %esp\n\tmovl %eax, 28(%esp)\n\tpopal\n\t"
-                     "cmpl $-1, %esi\n\tjg 1f\n\tmovl $0x671C82, (%esp)\n1:\n\tret");
+                     "cmpl $-1, %esi\n\tjg 1f\n\tmovl $0x6719A2, (%esp)\n1:\n\tret");
 }
 // ---- Per-player profiles (as the console's per-controller profiles) ----
 // Every profile setting (look sensitivity, invert, rumble, stick and button layout, ...) is read per controller
@@ -1415,8 +1415,8 @@ static void ProfileSlots(void) {
                     memcpy(s_profSaved[lc], slot, kProfileSize);
                     typedef float (__cdecl* GetF)(int, int); typedef int (__cdecl* GetI)(int, int);
                     Log("profile: player %d settings saved (look sensitivity %.2f, invert %d, rumble %d; player 1: %.2f, %d, %d)",
-                        lc + 1, ((GetF)0x00671DE0)(4, (int)c), ((GetI)0x00671D70)(3, (int)c) & 0xFF, ((GetI)0x00671D70)(1, (int)c) & 0xFF,
-                        ((GetF)0x00671DE0)(4, 0), ((GetI)0x00671D70)(3, 0) & 0xFF, ((GetI)0x00671D70)(1, 0) & 0xFF);
+                        lc + 1, ((GetF)0x00671B00)(4, (int)c), ((GetI)0x00671A90)(3, (int)c) & 0xFF, ((GetI)0x00671A90)(1, (int)c) & 0xFF,
+                        ((GetF)0x00671B00)(4, 0), ((GetI)0x00671A90)(3, 0) & 0xFF, ((GetI)0x00671A90)(1, 0) & 0xFF);
                 }
             }
         }
@@ -1427,7 +1427,7 @@ extern "C" void __cdecl CmdExecLog(const char* t) {
     static int on = -1; if (on < 0) on = Config_Int("cmd_log", 0);
     if (on && t && Mem_Readable(t, 1)) Log("cmd: %.200s", t);
 }
-// splice at 0x6BCC30: [esp] = return into the function, +4 caller, +8 a1, +C a2, +10 text; eax is an input
+// splice at 0x6BCA40: [esp] = return into the function, +4 caller, +8 a1, +C a2, +10 text; eax is an input
 extern "C" __attribute__((naked)) void Hook_CmdExecLog(void) {
     __asm__ volatile("pushal\n\tpushl 0x30(%esp)\n\tcall _CmdExecLog\n\taddl $4, %esp\n\tpopal\n\t"
                      "xchgl %ebx, (%esp)\n\tpushl %ebx\n\tmovl 0xc(%esp), %ebx\n\tret");
@@ -1461,7 +1461,7 @@ extern "C" uint32_t __cdecl LuaBindWrap2(const char* name, uint32_t fn) {
     t[13] = 0xE9; *(int32_t*)(t + 14) = (int32_t)(fn - (uint32_t)(uintptr_t)(t + 18));                         // jmp fn
     return (uint32_t)(uintptr_t)t;
 }
-// splice at 0x9485E0: [esp] = return into the function, +4 caller, +8 name, +C function
+// splice at 0x948A80: [esp] = return into the function, +4 caller, +8 name, +C function
 extern "C" __attribute__((naked)) void Hook_LuaBindRegister(void) {
     __asm__ volatile("pushal\n\tpushl 0x2c(%esp)\n\tpushl 0x2c(%esp)\n\tcall _LuaBindWrap2\n\taddl $8, %esp\n\t"
                      "movl %eax, 0x2c(%esp)\n\tpopal\n\t"
@@ -1470,7 +1470,7 @@ extern "C" __attribute__((naked)) void Hook_LuaBindRegister(void) {
 void Lc_PauseAll(int pauser, bool othersOnly) { s_pauseOthersOnly = othersOnly; s_pauseReq = pauser; }
 void Lc_UnpauseAll(int pauser) { s_unpauseReq = pauser; }
 
-static const uint32_t kUiSetActiveMenu = 0x0070D370;   // (lc, menu)
+static const uint32_t kUiSetActiveMenu = 0x0070D390;   // (lc, menu)
 static void PauseRequests(void) {
     {   // debug while any menu is open: every client's menu state and cl_paused, once a second
         static DWORD last;
@@ -1482,7 +1482,7 @@ static void PauseRequests(void) {
             last = GetTickCount();
             uint32_t dv = *(uint32_t*)0x024829F0;
             Log("pause: menus %d %d %d %d, cl_paused %d", s_uiMenu[0], s_uiMenu[1], s_uiMenu[2], s_uiMenu[3],
-                dv ? ((int (__cdecl*)(uint32_t))0x00755E80)(dv) : -1);
+                dv ? ((int (__cdecl*)(uint32_t))0x00755DA0)(dv) : -1);
         }
     }
     if (s_pauseReq >= 0) {
@@ -1522,7 +1522,7 @@ static void PauseRequests(void) {
 // them for every joined player right after player 1's (pads are polled in that call, Hook_GPadUpdate). A player
 // in the match also runs IN_Frame from its own CL_Frame (inside Ctx_Set(k)), which would run the same pad edges a
 // second time: the extra "-usereload" made a single tap of X count as the game's double tap (cl+0x8A3C0 reaches 2
-// -> usercmd buttons2 0x2000 -> the server "uses" the trigger, 0x677660) instead of a tap-to-reload, so player
+// -> usercmd buttons2 0x2000 -> the server "uses" the trigger, 0x677380) instead of a tap-to-reload, so player
 // 2-4 couldn't reload next to a barrier or a build table. That second pass is skipped.
 static bool s_inPassDone[8];
 extern "C" void __cdecl Hook_InFrame(void) {
@@ -1564,14 +1564,14 @@ void __cdecl Cmd_T6modJoin(void) {
 }
 
 // ---- Phase 7: connecting client lc to the local server ----
-// On map load 0x553CF0 connects client 0 only (the console loop over clients is folded). Lc_Connect does
+// On map load 0x553D20 connects client 0 only (the console loop over clients is folded). Lc_Connect does
 // the same steps for client lc inside its context, where cl/clc (0x10E8344/0x10E8348) are lc's blocks and
 // cl_localClients "[0]" is lc's entry. Packets: client lc uses loopback queue lc (g_localClients[lc]+0x10,
-// read by 0x6C4430 via 0x6BE390); the server's queue is 4.
+// read by 0x6C4230 via 0x6BE1A0); the server's queue is 4.
 static const uint32_t kClFrame = 0x00551CD0;          // CL_Frame(lc, msec)
-static const uint32_t kClReadLoopback = 0x006C4430;   // reads client 0's loopback queue -> CL_PacketEvent
+static const uint32_t kClReadLoopback = 0x006C4230;   // reads client 0's loopback queue -> CL_PacketEvent
 static const uint32_t kClCheckForResend = 0x00550C90; // (lc): sends getchallenge / connect by state
-static const uint32_t kNetStringToAdr = 0x006D36B0;   // (const char*, netadr*)
+static const uint32_t kNetStringToAdr = 0x006D34F0;   // (const char*, netadr*)
 static const uint32_t kServerAddrStr = 0x010E835C;    // "localhost" after client 0 connected
 static const uint32_t kConKeys = 0x010DE5CC;          // relocated array 13
 static const uint32_t kConInitMessageWindows = 0x00549200;
@@ -1598,7 +1598,7 @@ bool Lc_Connect(int lc) {
         Reloc_ArrayInfo(k, &b, &sz, &sp, &kind, &name, &nb);
         if (b == kConKeys) memcpy((void*)Reloc_Slot(b, lc), (void*)Reloc_Slot(b, 0), sz);
         // controller lc's live user block (0x2F4FFF8, CTRL): client 0's, with its own XUID string at +0x1050
-        // (read by 0x86E2D0 for the connect string; XUID 0 gets the client dropped). The account id part
+        // (read by 0x86E850 for the connect string; XUID 0 gets the client dropped). The account id part
         // is replaced by a made-up local one: 0x7FFFFF00 + lc.
         if (b == kLiveUser && Controller(lc) != 0) {
             char* dst = (char*)Reloc_Slot(b, Controller(lc));
@@ -1618,7 +1618,7 @@ bool Lc_Connect(int lc) {
     uint32_t* entry = (uint32_t*)Reloc_Slot(kCLLocalClients, lc);
     memset(cl + 0x40, 0, 0x8A3A0);                       // what CL_InitLocalClient clears
     entry[0] |= 2 | 4;                                   // initialised, invited
-    entry[2] = 5;                                        // CA_CONNECTING (as 0x553CF0 does for localhost)
+    entry[2] = 5;                                        // CA_CONNECTING (as 0x553D20 does for localhost)
     clc[9] = 0xFFFFF448;                                 // last connect time -3000: send now
     clc[0] = *(uint32_t*)kNetQport;                      // net_qport + lc in this context
     ((int (__cdecl*)(const char*, void*))kNetStringToAdr)((const char*)kServerAddrStr, clc + 4);
@@ -1633,8 +1633,8 @@ bool Lc_Connect(int lc) {
     return true;
 }
 
-// 0x6C4430 takes esi = msg_t* (MSG_Init'd over a 64 KB buffer by its caller 0x6C44C0) and edi = lc
-static const uint32_t kMsgInit = 0x006CFBB0;          // (msg_t*, buf, size)
+// 0x6C4230 takes esi = msg_t* (MSG_Init'd over a 64 KB buffer by its caller 0x6C42C0) and edi = lc
+static const uint32_t kMsgInit = 0x006CF9F0;          // (msg_t*, buf, size)
 static unsigned char s_msgBuf[0x10000];
 alignas(16) static unsigned char s_msg[0x80];
 static void ReadLoopback() {
@@ -1645,7 +1645,7 @@ static void ReadLoopback() {
                      : "+a"(a), "+c"(c) : : "edx", "memory", "cc");
 }
 
-// Discard every packet waiting in the client loopback queues 0..3 (0x6D3290(queue, netadr*, msg*) gets one;
+// Discard every packet waiting in the client loopback queues 0..3 (0x6D30D0(queue, netadr*, msg*) gets one;
 // queue 4 is the server's and is left alone).
 static void FlushClientLoopback() {
     int n[4] = {0, 0, 0, 0};
@@ -1653,7 +1653,7 @@ static void FlushClientLoopback() {
         for (int guard = 0; guard < 256; guard++) {
             unsigned char adr[32];
             ((void (__cdecl*)(void*, void*, int))kMsgInit)(s_msg, s_msgBuf, sizeof(s_msgBuf));
-            if (!((int (__cdecl*)(int, void*, void*))0x006D3290)(q, adr, s_msg)) break;
+            if (!((int (__cdecl*)(int, void*, void*))0x006D30D0)(q, adr, s_msg)) break;
             n[q]++;
         }
     }
@@ -1663,7 +1663,7 @@ static void FlushClientLoopback() {
 volatile uint32_t g_mainFrames = 0;
 DWORD g_mainTid = 0;
 
-// R_InitSkinnedCache (0x43F3C0) gets the skinnedVerts asset {name, vertex count, ...}; the caches are refilled
+// R_InitSkinnedCache (0x43F3A0) gets the skinnedVerts asset {name, vertex count, ...}; the caches are refilled
 // every frame by every view, so split screen needs room for all views (patches skin_cache_size_hook*).
 extern "C" void __cdecl Hook_SkinCacheInit(const uint32_t* asset) {
     static uint32_t copy[2];
@@ -1674,7 +1674,7 @@ extern "C" void __cdecl Hook_SkinCacheInit(const uint32_t* asset) {
         Log("skin cache: %u verts x %d = %u (%u KB per cache)", asset[1], scale, copy[1], copy[1] * 32 / 1024);
         asset = copy;
     }
-    ((void (__cdecl*)(const uint32_t*))0x0043F3C0)(asset);
+    ((void (__cdecl*)(const uint32_t*))0x0043F3A0)(asset);
 }
 
 // Lobby (B), as on the console: at the menu pads 1-3 join the next match with A or START and leave with B
@@ -1753,7 +1753,7 @@ static DWORD s_gateSince = 0;
 static int JoinTogether() { static int v = -1; if (v < 0) v = Config_Int("join_together", 1); return v; }
 static bool GateParticipant(int lc) { return lc == 0 || (s_want[lc] && Pads_Connected(lc)); }
 
-// GSC getnumexpectedplayers() (0x61C300; patches expected_players_hook1-3 on its three Scr_AddInt calls): the
+// GSC getnumexpectedplayers() (0x61C080; patches expected_players_hook1-3 on its three Scr_AddInt calls): the
 // party size, 1 on PC. _zm.gsc onallplayersready waits until that many players are connected and playing before
 // round 1, and sets "solo_game" (solo lives, solo quick revive) when it is 1. With lobby players it is 1 + the
 // players who joined in the lobby, so the match waits for everyone (all views exist before the "Round 1" intro,
@@ -1779,12 +1779,12 @@ extern "C" void __cdecl Hook_ExpectedAddInt(int inst, int value) {
             value = n;
         }
     }
-    ((void (__cdecl*)(int, int))0x007ED870)(inst, value);
+    ((void (__cdecl*)(int, int))0x007EDD40)(inst, value);
 }
 
 // The lobby list at the menu, drawn after the menus (replaces SCR_UpdateFrame's call to 0x5459C0, patch
-// lobby_draw_hook). R_AddCmdDrawText 0x41D380(text, maxChars, font, x, y, w, xScale, yScale, rotation,
-// color, style, cursorPos, cursorChar, padding), pixels; R_RegisterFont 0x553910(name, imageTrack).
+// lobby_draw_hook). R_AddCmdDrawText 0x41D360(text, maxChars, font, x, y, w, xScale, yScale, rotation,
+// color, style, cursorPos, cursorChar, padding), pixels; R_RegisterFont 0x553940(name, imageTrack).
 extern "C" void __cdecl Hook_LobbyDraw(void) {
     ((void (__cdecl*)(void))0x005459C0)();
     // (while the loading screen is held for the lobby players the game's own "Waiting for other players" shows)
@@ -1792,7 +1792,7 @@ extern "C" void __cdecl Hook_LobbyDraw(void) {
     static int split = -1; if (split < 0) split = Config_Int("ui_split", 1);
     if (split || !LobbyOn() || s_max < 2 || State(0) != 0 || Pads_Count() < 2 || s_lobbyUi) return;
     static void* font = nullptr;
-    if (!font) font = ((void* (__cdecl*)(const char*, int))0x00553910)("fonts/bigDevFont", 0);
+    if (!font) font = ((void* (__cdecl*)(const char*, int))0x00553940)("fonts/bigDevFont", 0);
     if (!font) return;
     float H = (float)*(uint16_t*)0x03944A56, W = (float)*(uint16_t*)0x03944A54;
     if (H < 100) return;
@@ -1801,7 +1801,7 @@ extern "C" void __cdecl Hook_LobbyDraw(void) {
     auto text = [&](const char* t, const float* c) {
         *(int*)(*(uint32_t*)0x033487DC + 0x18) += 0x400;
         ((void* (__cdecl*)(const char*, int, void*, float, float, float, float, float, float, const float*, int, int, char, float))
-            0x0041D380)(t, 0x7FFFFFFF, font, x, y, 1.0f, s, s, 0.0f, c, 3, -1, 0, 0.0f);
+            0x0041D360)(t, 0x7FFFFFFF, font, x, y, 1.0f, s, s, 0.0f, c, 3, -1, 0, 0.0f);
         *(int*)(*(uint32_t*)0x033487DC + 0x18) -= 0x400;
         y += dy;
     };
@@ -1817,7 +1817,7 @@ extern "C" void __cdecl Hook_LobbyDraw(void) {
     if (g_lobbyReady && StartShortcut() && !s_menuFlow) text("Press START to begin", white);
 }
 
-// Joining together (join_together=1, default). The PC connects only client 0 to the map (0x553CF0); the mod
+// Joining together (join_together=1, default). The PC connects only client 0 to the map (0x553D20); the mod
 // connects the lobby players itself. They used to connect after player 1 was already playing, so the game showed
 // player 1 alone first and then split. Now they connect as soon as client 0 is PRIMED (map loaded, loading screen
 // still up), and the first-snapshot step (0x546C40, PRIMED -> ACTIVE) is held for every client until all lobby
@@ -1846,18 +1846,18 @@ extern "C" void __cdecl Hook_FirstSnapGate(int lc) {
     ((void (__cdecl*)(int))0x00546C40)(lc);
     // The loading screen belongs to the full-screen LUI root (opened while client 0 was the only active client).
     // The game closes it with "first_snapshot", sent to the root of the client's controller once 2+ clients are
-    // active (0x546C40, render 0x55B44D): with everyone active at once, that is UIRoot0 and the loading card
+    // active (0x546C40, render 0x55B47D): with everyone active at once, that is UIRoot0 and the loading card
     // stayed in player 1's view. Send it to the full root too, as the single-player path does.
     if (me == 0) {
         uint32_t L = *(uint32_t*)0x031708A0;
         const char* roots[2] = {(const char*)0x033257DC, "UIRoot0"};
         typedef unsigned char (__cdecl* Ev)(const char*, const char*, uint32_t);
         for (int r = 0; r < 2; r++) {
-            if (!L || !roots[r][0] || !((Ev)0x00930360)(roots[r], "first_snapshot", L)) continue;
-            ((void (__cdecl*)(const char*, int, uint32_t))0x0092CE40)("controller", 0, L);
-            ((void (__cdecl*)(const char*, int, uint32_t))0x0092CE00)("activateDemoStartScreen", 0, L);
-            ((void (__cdecl*)(const char*, int, uint32_t))0x0092CE00)("openHighlightStartScreen", 0, L);
-            ((void (__cdecl*)(uint32_t))0x0092A600)(L);
+            if (!L || !roots[r][0] || !((Ev)0x00930820)(roots[r], "first_snapshot", L)) continue;
+            ((void (__cdecl*)(const char*, int, uint32_t))0x0092D300)("controller", 0, L);
+            ((void (__cdecl*)(const char*, int, uint32_t))0x0092D2C0)("activateDemoStartScreen", 0, L);
+            ((void (__cdecl*)(const char*, int, uint32_t))0x0092D2C0)("openHighlightStartScreen", 0, L);
+            ((void (__cdecl*)(uint32_t))0x0092AAC0)(L);
             Log("join: first_snapshot sent to %.16s", roots[r]);
         }
     }
@@ -1871,7 +1871,7 @@ static void GateHoldScreen(void) {
     if (s_gateOpen || State(0) != 9 || !joining) return;
     // client 0's full CG_UpdateViewport with the one-view layout: screen placement and UIRoot0 full screen
     static const struct { float x, y, w, h; int flag; } full = {0, 0, 1, 1, 0};
-    ((void (__cdecl*)(int, int, int, const void*))0x00522DE0)(0, 0, 1, &full);
+    ((void (__cdecl*)(int, int, int, const void*))0x00522D60)(0, 0, 1, &full);
     s_vpApplied[0] = 0;   // the split layout is applied again when the match starts
 }
 static void GateReset(void) {
@@ -1936,7 +1936,7 @@ static void JoinRetry() {
 // clients 1-3 showed ~900 ms on the end scoreboard. With sv_local_ping=1 (default) their ping is player 1's
 // (normally 0); the raw values are logged every 30 s.
 extern "C" void __cdecl Hook_SvCalcPings(void) {
-    ((void (__cdecl*)(void))0x006EBE10)();
+    ((void (__cdecl*)(void))0x006EBBE0)();
     static int on = -1; if (on < 0) on = Config_Int("sv_local_ping", 1);
     int n = *(int*)0x0283B980;
     uint8_t* base = *(uint8_t**)0x0283C040;
@@ -1955,7 +1955,7 @@ extern "C" void __cdecl Hook_SvCalcPings(void) {
     }
 }
 
-// Com_Error (0x6C3990) on the main thread while a client k context is active: go back to context 0 first,
+// Com_Error (0x6C37A0) on the main thread while a client k context is active: go back to context 0 first,
 // so the error handling (disconnect, menu) runs on the real client 0 state. Patch com_error_ctx_hook.
 volatile DWORD g_lastComErrorTick = 0;   // relaunch retries soon after a failed try (runtime.cpp)
 extern "C" void __cdecl Hook_ComErrorEnter(int a) {
@@ -1974,10 +1974,10 @@ extern "C" void __cdecl Hook_ComErrorEnter(int a) {
         Log("Com_Error in client %d context: switching back to client 0", s_cur);
         Ctx_Set(0);
     }
-    ((void (__cdecl*)(int))0x007574B0)(a);
+    ((void (__cdecl*)(int))0x007573D0)(a);
 }
 
-// Script memory (MT) free space, as MT_DumpTree (0x7DFD60) counts it: head[17] words at *0x2B43280, nodes of
+// Script memory (MT) free space, as MT_DumpTree (0x7E0230) counts it: head[17] words at *0x2B43280, nodes of
 // 24 bytes at *0x2B42F00 (+0 and +2: child indices). Returns free buckets.
 static unsigned MtCount(unsigned n) {
     if (!n) return 0;
@@ -1992,7 +1992,7 @@ static unsigned MtFreeBuckets() {
     return total;
 }
 
-// CL_ShutdownCGame (0x545710) shuts down client 0's cgame only: if flags & 0x10, CG_Shutdown(0) (0x4D9810) and
+// CL_ShutdownCGame (0x545710) shuts down client 0's cgame only: if flags & 0x10, CG_Shutdown(0) (0x4D9770) and
 // flags &= ~0x30, then global renderer/sound teardown. Joined clients' cgames were never shut down, which leaked
 // ~8500 script memory buckets per game (MT_AllocIndex failure in the 4th game). Run CG_Shutdown inside each
 // joined client's context first (index 0 is client k there, as for CG_Init). Patches cgame_shutdown_hook*.
@@ -2004,7 +2004,7 @@ extern "C" void __cdecl Hook_ShutdownCGame(void) {
             if (!c || !(*(uint32_t*)c & 0x10)) continue;
             unsigned before = MtFreeBuckets();
             Ctx_Set(lc);
-            ((void (__cdecl*)(int))0x004D9810)(0);
+            ((void (__cdecl*)(int))0x004D9770)(0);
             Ctx_Set(0);
             *(uint32_t*)c &= ~0x30u;
             Log("lc%d: cgame shut down (script memory free %u -> %u)", lc, before, MtFreeBuckets());
@@ -2030,14 +2030,14 @@ static void FxTimeLog(int lc) {
     }
 }
 // FX frustum culling in split-screen. There is one FX system (0x20D2864) for every view, with one draw camera and one
-// update camera (sys+0x0 / sys+0x140, built by 0x5C9A50: origin, frustum planes, plane count at +0x94). Every
+// update camera (sys+0x0 / sys+0x140, built by 0x5C97B0: origin, frustum planes, plane count at +0x94). Every
 // player's frame sets them, so effects were culled against another player's view: wall-buy chalk drawings missing
 // unless all players looked the same way, ground fire flickering. fx_split_nocull=1 (default) stores plane count 0
-// (0x5C9C12: 5 planes, 0x5C9C9C: 6 with a far plane) while split-screen is on, so FX does no frustum culling at all;
+// (0x5C9972: 5 planes, 0x5C99FC: 6 with a far plane) while split-screen is on, so FX does no frustum culling at all;
 // the GPU still clips what is off screen.
 // patches rb_3d_hook / rb_3d_hook_inline: the 3D stage of a submission. The backend uploads the model lighting
 // patches (front-end data +0x462C68, written when a model gets a new lighting slot) only in the frame begin
-// 0x43BB60 -> 0x457DA0, which runs only for a submission flagged 1 (+0x4751BC bit 0): the frame's last one in
+// 0x43BB40 -> 0x457D90, which runs only for a submission flagged 1 (+0x4751BC bit 0): the frame's last one in
 // split-screen. The other views' new slots were never uploaded, so their models were drawn with whatever that
 // slot held before (black, grey or another model's light), different in every view and every frame.
 // mlight_upload_each_view=1: upload them before every 3D stage. The patches written by this view's late model
@@ -2051,18 +2051,18 @@ extern "C" void __cdecl Hook_Rb3D(void) {
         uint32_t bfd = *(uint32_t*)0x0350C884, front = *(uint32_t*)0x033487D8;
         if (bfd && !(*(uint8_t*)(bfd + 0x4751BC) & 1)) {
             uint32_t n = *(uint32_t*)(bfd + 0x462C68);
-            if (n && n <= 0x1000) ((Upload_t)0x00457DA0)(bfd + 0xDEC68, n);
+            if (n && n <= 0x1000) ((Upload_t)0x00457D90)(bfd + 0xDEC68, n);
         }
         if (front && front != bfd) {
             int spins = 0;
-            while (!((int (__cdecl*)(void))0x00753050)() && ++spins < 20000) Sleep(0);   // model jobs done
+            while (!((int (__cdecl*)(void))0x00752F70)() && ++spins < 20000) Sleep(0);   // model jobs done
             uint32_t n = *(uint32_t*)(front + 0x462C68);
-            if (n && n <= 0x1000) ((Upload_t)0x00457DA0)(front + 0xDEC68, n);
+            if (n && n <= 0x1000) ((Upload_t)0x00457D90)(front + 0xDEC68, n);
         }
     }
     static int mlog = -1; if (mlog < 0) mlog = Config_Int("mlight_log", 0);
     if (mlog) { uint32_t bfd = *(uint32_t*)0x0350C884; MlCheckStaging(bfd ? *(uint32_t*)(bfd + 0x47420C) : 99); }
-    ((void (__cdecl*)(void))0x0043C630)();
+    ((void (__cdecl*)(void))0x0043C610)();
 }
 static void FxCullUpdate(void) {
     // per-client FX systems have their own player's camera, so culling stays on by default
@@ -2071,16 +2071,16 @@ static void FxCullUpdate(void) {
     int want = mode == 1 && g_splitNow;
     if (want == cur) return;
     cur = want;
-    unsigned char* a = (unsigned char*)0x005C9C12 + 6; unsigned char* b = (unsigned char*)0x005C9C9C + 6;
+    unsigned char* a = (unsigned char*)0x005C9972 + 6; unsigned char* b = (unsigned char*)0x005C99FC + 6;
     DWORD old;
-    VirtualProtect((void*)0x005C9C00, 0xB0, PAGE_EXECUTE_READWRITE, &old);
+    VirtualProtect((void*)0x005C9960, 0xB0, PAGE_EXECUTE_READWRITE, &old);
     *a = want ? 0 : 5; *b = want ? 0 : 6;
-    VirtualProtect((void*)0x005C9C00, 0xB0, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), (void*)0x005C9C00, 0xB0);
+    VirtualProtect((void*)0x005C9960, 0xB0, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), (void*)0x005C9960, 0xB0);
     Log("fx: frustum culling %s", want ? "off (split-screen)" : "on");
 }
 static bool s_smReset;
-// t6mod_smlight_reset: drop every static model's lighting slot (0x4580A0, as at map load) before the next
+// t6mod_smlight_reset: drop every static model's lighting slot (0x458090, as at map load) before the next
 // client frame, so each one is lit again when it is next drawn
 void __cdecl Cmd_T6modSmLightReset(void) { s_smReset = true; }
 extern "C" void __cdecl Hook_ClFrame(int lc0, int msec) {
@@ -2093,7 +2093,7 @@ extern "C" void __cdecl Hook_ClFrame(int lc0, int msec) {
     if (s_smReset) {
         s_smReset = false;
         Log("smlight: static lighting reset (%u slots were used)", *(uint32_t*)0x03954C84);
-        ((void (__cdecl*)(void))0x004580A0)();
+        ((void (__cdecl*)(void))0x00458090)();
     }
     ((void (__cdecl*)(int, int))kClFrame)(lc0, msec);
     if (s_cur != 0) return;
@@ -2166,14 +2166,14 @@ extern "C" void __cdecl Hook_ClFrame(int lc0, int msec) {
             if (c) {
                 *(int*)(c + 8) = 0;           // CA_DISCONNECTED, as client 0 at the menu
                 // back to the flags of a never-connected client (active, initialised, invited): with 0x8/0x20
-                // still set, 0x553E90 takes the restart path and skips CL_InitCGame (CG_Init) next match
+                // still set, 0x553EC0 takes the restart path and skips CL_InitCGame (CG_Init) next match
                 *(uint32_t*)c &= 7u;
             }
             Log("lc%d: client 0 left the match (state %d): client %d dropped", lc, State(0), lc);
         }
         if (s_inGameSince) {
             // client DObj handles (map [lc][0x701] words at 0x254D0D0, relocated per client) point into the shared
-            // DObj pool, which the next match's CL_InitCGame resets (0x6CAB20) for client 0's slot only; stale
+            // DObj pool, which the next match's CL_InitCGame resets (0x6CA920) for client 0's slot only; stale
             // handles of clients 1+ crashed the next match. Clear every other slot.
             for (int k = 1; k < Reloc_Slots(); k++) {
                 uint32_t m = Reloc_Slot(0x0254D0D0, k);
@@ -2189,12 +2189,12 @@ extern "C" void __cdecl Hook_ClFrame(int lc0, int msec) {
     } else {
         if (State(0) == 10 && !s_inGameSince) s_inGameSince = GetTickCount();
         // test aid (tp_test_ms, ini only): this long into the match, player 1's camera goes third person through
-        // the game's own setter (0x4CD670, as the client script setthirdperson does), to check the per-player FOV
+        // the game's own setter (0x4CD5D0, as the client script setthirdperson does), to check the per-player FOV
         static int tpMs = -1; static bool tpDone;
         if (tpMs < 0) tpMs = Config_Int("tp_test_ms", 0);
         if (tpMs > 0 && !tpDone && s_inGameSince && s_cur == 0 && GetTickCount() - s_inGameSince >= (DWORD)tpMs) {
             tpDone = true;
-            ((void (__cdecl*)(int, char))0x004CD670)(0, 1);
+            ((void (__cdecl*)(int, char))0x004CD5D0)(0, 1);
             Log("tp_test: player 1's camera set to third person");
         }
         s_menuFlow = false;
@@ -2248,14 +2248,14 @@ extern "C" void __cdecl Hook_ClFrame(int lc0, int msec) {
                 *(int*)(cl + 0x58));
         }
         // CL_Frame sets cl_ingame from the current client's state: put client 0's back
-        ((void (__cdecl*)(uint32_t, int))0x00759490)(*(uint32_t*)0x010E7E0C, State(0) == 10);
+        ((void (__cdecl*)(uint32_t, int))0x00759330)(*(uint32_t*)0x010E7E0C, State(0) == 10);
     }
 }
 
-// SCR_UpdateFrame (0x55C100) counts the active clients into r_num_viewports and calls CL_CGameRendering
-// (0x55AF10, lc in eax) for each (loop limit raised by lc). CL_CGameRendering was compiled for client 0
+// SCR_UpdateFrame (0x55C130) counts the active clients into r_num_viewports and calls CL_CGameRendering
+// (0x55AF40, lc in eax) for each (loop limit raised by lc). CL_CGameRendering was compiled for client 0
 // (state, cgArray), so client lc >= 1 is drawn inside its context as client 0. Patch cgame_render_hook.
-static const uint32_t kCGameRendering = 0x0055AF10;
+static const uint32_t kCGameRendering = 0x0055AF40;
 static uint32_t s_renders = 0;
 static int CallCGameRendering(int lc) {
     int r;
@@ -2272,14 +2272,14 @@ static uint32_t CmdSize(void) {
     uint32_t b = *(uint32_t*)0x033487DC;
     return b ? *(uint32_t*)(b + 0x10) : 0;
 }
-// Split-screen view rectangles. CG_UpdateViewport (0x522DE0(lc, index, count, layout)) writes cgs view
+// Split-screen view rectangles. CG_UpdateViewport (0x522D60(lc, index, count, layout)) writes cgs view
 // x/y/w/h/aspect and the screen placement from a layout table (0xC8426C) whose PC copy only has the
 // one-view entries, so we pass our own. The screen placement (scrPlaceView, 0x11E2950) has one slot, so
 // it is set again before each view is drawn; the full call (it also resizes the LUI root) only on a change.
 struct VpLayout { float x, y, w, h; int flag; };
-// vp_layout=1 (default): the console's widescreen layout (PS3 CG_UpdateViewport 0xce838, table 0xca6518 used when
+// vp_layout=1 (default): the console's widescreen layout (PS3 CG_UpdateViewport 0xce838, table 0xca6528 used when
 // wideScreen=1): 2 players top/bottom at 80% width (x 0.1), 3 players two top quarters + bottom centre quarter.
-// vp_layout=2: the console's 4:3 table (0xca63d8): 2 full-width halves, 3rd player full width at the bottom.
+// vp_layout=2: the console's 4:3 table (0xca63e8): 2 full-width halves, 3rd player full width at the bottom.
 // vp_layout=0: the mod's earlier layout (player 1 full width on top with 3 players).
 static const VpLayout kVpConsoleWide[5][4] = {
     {},
@@ -2307,9 +2307,9 @@ static const VpLayout (*VpTable(void))[4] {
     if (mode < 0) mode = Config_Int("vp_layout", 1);
     return mode == 0 ? kVpOld : mode == 2 ? kVpConsole43 : kVpConsoleWide;
 }
-// Screen placement safe areas (scrPlace, 0x7C bytes; filled by 0x57E4A0 -> 0x57E140): rects {x0, y0, x1, y1}
+// Screen placement safe areas (scrPlace, 0x7C bytes; filled by 0x57E4D0 -> 0x57E170): rects {x0, y0, x1, y1}
 // at [6] and [10] in virtual units, [20] and [24] in pixels, relative to the view ([16]/[17] = view size in
-// pixels, [4]/[5] = virtual units per pixel). 0x57E140 insets them by the TV safe-area margin only where the
+// pixels, [4]/[5] = virtual units per pixel). 0x57E170 insets them by the TV safe-area margin only where the
 // view touches the screen's edge, so a top view had the margin at its top and a bottom view at its bottom
 // (bottom-row HUDs sat ~54 px higher at 720p). Split each axis's total inset evenly between both sides
 // (no change for one full-screen view). place_even=0 turns it off.
@@ -2324,7 +2324,7 @@ static void EvenSafeArea(float* p) {
         if (r < 2) { W *= p[4]; H *= p[5]; }
         float ix = (q[0] + (W - q[2])) * 0.5f, iy = (q[1] + (H - q[3])) * 0.5f;
         // the "user" safe area ([10], [24]; hud elements aligned user_*): client 0's comes from its profile
-        // (0x671DE0 0x24/0x25, the whole view on PC); clients 1-3 have no profile and got the TV margin.
+        // (0x671B00 0x24/0x25, the whole view on PC); clients 1-3 have no profile and got the TV margin.
         // Same as client 0: the whole view.
         if (r & 1) ix = iy = 0;
         q[0] = ix; q[2] = W - ix; q[1] = iy; q[3] = H - iy;
@@ -2353,19 +2353,19 @@ static void ApplyViewport(int lc, int idx, int n) {
         Log("viewport: client %d -> view %d of %d (%.2f %.2f %.2f %.2f)", lc, idx, n, L->x, L->y, L->w, L->h);
     }
     if (s_vpApplied[lc] != n) {
-        ((void (__cdecl*)(int, int, int, const VpLayout*))0x00522DE0)(0, idx, n, L);
+        ((void (__cdecl*)(int, int, int, const VpLayout*))0x00522D60)(0, idx, n, L);
         s_vpApplied[lc] = n;
         // The Lua HUD sizes its safe area (GetUserSafeAreaForController: the view's shape) on the
-        // "update_safe_area" event, which the game sends only from its own root setup (0x931B6B, to a root
+        // "update_safe_area" event, which the game sends only from its own root setup (0x93201B, to a root
         // name that is not set on PC). Send it to UIRoot0 after a split change, or the HUD keeps the 16:9 box
         // it was built with (the full-screen HUD at half size in the middle of a wide view).
         static int sendEv = -1;
         if (sendEv < 0) sendEv = Config_Int("lui_wide_root", 1);
         uint32_t Ls = *(uint32_t*)0x031708A0;
         if (sendEv && Ls) {
-            if (((unsigned char (__cdecl*)(uint32_t, const char*, uint32_t))0x00930360)((uint32_t)"UIRoot0", (const char*)0x00BE1EB4, Ls)) {
-                ((void (__cdecl*)(const char*, int, uint32_t))0x0092CE40)((const char*)0x00B10638, 0, Ls);
-                ((void (__cdecl*)(uint32_t))0x0092A600)(Ls);
+            if (((unsigned char (__cdecl*)(uint32_t, const char*, uint32_t))0x00930820)((uint32_t)"UIRoot0", (const char*)0x00BE254C, Ls)) {
+                ((void (__cdecl*)(const char*, int, uint32_t))0x0092D300)((const char*)0x00B10630, 0, Ls);
+                ((void (__cdecl*)(uint32_t))0x0092AAC0)(Ls);
                 Log("lui: sent update_safe_area for %d views", n);
             }
         }
@@ -2373,15 +2373,15 @@ static void ApplyViewport(int lc, int idx, int n) {
         return;
     }
     if (lc != 0 && s_luiRoot[lc] && s_luiVp[lc] != n) {
-        // client k's own LUI root: the game's CG_UpdateViewport resizes it (0x931990), then update_safe_area
+        // client k's own LUI root: the game's CG_UpdateViewport resizes it (0x931E40), then update_safe_area
         // to that root as for client 0; the direct path below still runs every frame
         s_luiVp[lc] = n;
-        ((void (__cdecl*)(int, int, int, const VpLayout*))0x00522DE0)(0, idx, n, L);
+        ((void (__cdecl*)(int, int, int, const VpLayout*))0x00522D60)(0, idx, n, L);
         uint32_t Ls = *(uint32_t*)0x031708A0;
         const char* name = (const char*)LuiRootMem(lc) + 0x8C;
-        if (Ls && ((unsigned char (__cdecl*)(uint32_t, const char*, uint32_t))0x00930360)((uint32_t)name, (const char*)0x00BE1EB4, Ls)) {
-            ((void (__cdecl*)(const char*, int, uint32_t))0x0092CE40)((const char*)0x00B10638, 0, Ls);
-            ((void (__cdecl*)(uint32_t))0x0092A600)(Ls);
+        if (Ls && ((unsigned char (__cdecl*)(uint32_t, const char*, uint32_t))0x00930820)((uint32_t)name, (const char*)0x00BE254C, Ls)) {
+            ((void (__cdecl*)(const char*, int, uint32_t))0x0092D300)((const char*)0x00B10630, 0, Ls);
+            ((void (__cdecl*)(uint32_t))0x0092AAC0)(Ls);
             Log("lui: sent update_safe_area to %s for %d views", name, n);
         }
     }
@@ -2392,10 +2392,10 @@ static void ApplyViewport(int lc, int idx, int n) {
     float asp = L->w * A / L->h;
     memcpy(&cgs[4], &asp, 4);
     memcpy(&cgs[5], &L->x, 16);
-    ((void (__cdecl*)(unsigned char))0x00412100)(n == 1);
-    uint32_t place = ((uint32_t (__cdecl*)(int))0x0057E020)(0);
-    unsigned char fl = ((unsigned char (__cdecl*)(int))0x00966510)(0);
-    ((void (__cdecl*)(uint32_t, int, int, int, int, float, unsigned char))0x0057E7D0)(place, cgs[0], cgs[1], cgs[2], cgs[3], A, fl);
+    ((void (__cdecl*)(unsigned char))0x004120E0)(n == 1);
+    uint32_t place = ((uint32_t (__cdecl*)(int))0x0057E050)(0);
+    unsigned char fl = ((unsigned char (__cdecl*)(int))0x00966A40)(0);
+    ((void (__cdecl*)(uint32_t, int, int, int, int, float, unsigned char))0x0057E800)(place, cgs[0], cgs[1], cgs[2], cgs[3], A, fl);
     EvenSafeArea((float*)place);
     static int placeLog = -1, logged[8];
     if (placeLog < 0) placeLog = Config_Int("place_log", 0);
@@ -2442,11 +2442,11 @@ static void LuiZoomMenus(bool menuOpen) {
         float* m = (float*)s_zoom[i].root;
         float k = target / s_zoom[i].cur;
         for (int j = 0; j < 8; j++) m[j] *= k;
-        ((char (__cdecl*)(const float*, float*))0x00962AD0)(m, m + 16);
+        ((char (__cdecl*)(const float*, float*))0x00963000)(m, m + 16);
         s_zoom[i].cur = target;
     }
 }
-// Client 0's LUI root rectangle (patch lui_root_rect_hook, the call to 0x931800 in 0x931990). The game passes
+// Client 0's LUI root rectangle (patch lui_root_rect_hook, the call to 0x931CB0 in 0x931E40). The game passes
 // (0, 0, 720 * 16/9 * w, 720 * h) for a view of w x h screen fractions; the Lua HUD fits a 1280x720 layout
 // into the root's height, so a 1 x 0.5 view got the full-screen HUD at half size in its middle. Same shape,
 // scaled to 720 units high: the projection is unchanged and the HUD's edges reach the view's edges.
@@ -2459,7 +2459,7 @@ extern "C" void __cdecl Hook_LuiRootRect(void* root, float x0, float y0, float x
         float k = 720.0f / h;
         x0 *= k; y0 *= k; x1 *= k; y1 *= k;
     }
-    ((void (__cdecl*)(void*, float, float, float, float))0x00931800)(root, x0, y0, x1, y1);
+    ((void (__cdecl*)(void*, float, float, float, float))0x00931CB0)(root, x0, y0, x1, y1);
     // Larger HUD: LUI maps 720 units to the view's height through the root's matrix (root +0, 16 floats; rows 0
     // and 1 give clip x and y; inverse at +0x40, used for picking), whatever the root's size. Zoom clip x/y by
     // the scale about the view's centre; Hook_LuiSafeArea shrinks the safe area by the same factor, so items
@@ -2472,7 +2472,7 @@ extern "C" void __cdecl Hook_LuiRootRect(void* root, float x0, float y0, float x
                    s_cur, x0, y0, x1, y1, (int)split, m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15]);
     if (split && sc != 1.0f) {
         for (int i = 0; i < 8; i++) m[i] *= sc;
-        ((char (__cdecl*)(const float*, float*))0x00962AD0)(m, m + 16);
+        ((char (__cdecl*)(const float*, float*))0x00963000)(m, m + 16);
     }
     LuiZoomSet(root, split ? sc : 1.0f);
 }
@@ -2480,12 +2480,12 @@ extern "C" void __cdecl Hook_LuiRootRect(void* root, float x0, float y0, float x
 // past the right and bottom edges of a split view
 static float EdgeR(void) { static int v = -9999; if (v == -9999) v = Config_Int("lui_split_edge_r", 0); return (float)v; }
 static float EdgeB(void) { static int v = -9999; if (v == -9999) v = Config_Int("lui_split_edge_b", 0); return (float)v; }
-// LUI's GetUserSafeAreaForController (0x9386C0, patch lui_safearea_hook on its registration): pushes left, top,
+// LUI's GetUserSafeAreaForController (0x938B50, patch lui_safearea_hook on its registration): pushes left, top,
 // right, bottom of the view's safe area in units of a 720-high screen. While split, divided by the same
 // scale as the root, so the HUD's layout still spans the (smaller) root and every item is drawn larger.
 extern "C" int __cdecl Hook_LuiSafeArea(uint32_t L) {
     uint32_t top0 = *(uint32_t*)(L + 0x24);
-    int r = ((int (__cdecl*)(uint32_t))0x009386C0)(L);
+    int r = ((int (__cdecl*)(uint32_t))0x00938B50)(L);
     int vi, vn;
     ViewsInGame(0, &vi, &vn);
     float s = LuiSplitScale();
@@ -2528,11 +2528,11 @@ extern "C" void __cdecl Hook_LuiSetViewport(int lc, int idx, int count, const vo
     int vi, vn;
     ViewsInGame(0, &vi, &vn);
     if (vn >= 2) return;
-    ((void (__cdecl*)(int, int, int, const void*))0x00522DE0)(lc, idx, count, layout);
+    ((void (__cdecl*)(int, int, int, const void*))0x00522D60)(lc, idx, count, layout);
 }
 
 // Cursor hints ("Hold [Use] to buy ...") for clients 1-3. The game draws them only from LUI's ownerdraw
-// (CG_OwnerDraw 0x4E57F0, id 0x48 -> 0x4DD1B0), and LUI runs for client 0 only. 0x4DD1B0 is plain cgame code
+// (CG_OwnerDraw 0x4E5790, id 0x48 -> 0x4DD150), and LUI runs for client 0 only. 0x4DD150 is plain cgame code
 // (reads cg's cursor hint state, queues 2D text), so it is called here inside client k's context after its
 // view is drawn. Arguments: edi = rectDef {x, y, w, h, horzAlign, vertAlign}; stack: localClientNum, font,
 // scale, color*, textStyle.
@@ -2546,7 +2546,7 @@ extern "C" __attribute__((naked)) void CallCursorHint(const void* rect, int lc, 
         "pushl 28(%esp)\n\t"
         "pushl 28(%esp)\n\t"
         "pushl 28(%esp)\n\t"
-        "movl $0x004DD1B0, %eax\n\t"
+        "movl $0x004DD150, %eax\n\t"
         "call *%eax\n\t"
         "addl $20, %esp\n\t"
         "popl %edi\n\t"
@@ -2594,7 +2594,7 @@ static void DrawCursorHint(void) {
     CallCursorHint(&rc, 0, font, sc, white, 3);
 }
 
-// Actors (zombies) are culled before they go into the scene: CG_Actor (0x499A40) tests their bounds with
+// Actors (zombies) are culled before they go into the scene: CG_Actor (0x499A50) tests their bounds with
 // 0x40FD70(mins, maxs, localClientNum) against the view frustum block 0x334577C + lc * 0x360, which the
 // renderer's view setup (0x40E7A0) fills when it draws a view. Every client draws as client 0, so block 0
 // always held the frustum of the view drawn before: client 1's zombies were culled with client 0's camera,
@@ -2665,9 +2665,9 @@ extern "C" __attribute__((naked)) void Hook_CGameRendering(void) {
 }
 
 // SCR_UpdateFrame's end of a split-screen view that is not the last one (patch viewport_end_hook).
-// Before the frame's last end the game runs 0x41EB80: end-of-list command, rewind the command buffer, and
+// Before the frame's last end the game runs 0x41EB60: end-of-list command, rewind the command buffer, and
 // zero the pending view count (0x3509DD0). This end had none of it, so the first view's command buffer
-// grew until it overflowed. 0x41EB80 itself can't be used here: zeroing the view count before the submit
+// grew until it overflowed. 0x41EB60 itself can't be used here: zeroing the view count before the submit
 // leaves the first view with no 3D scene. So: end-of-list command, submit, then rewind that buffer.
 // scene_log=1: models in the scene of the view about to be submitted (animated DObjs 0x345B404, rigid models
 // 0x348000C), per client, every ~300 views
@@ -2712,12 +2712,12 @@ extern "C" void __cdecl Hook_FrameEnd(uint32_t flags) {
             }
         }
     }
-    ((void (__cdecl*)(uint32_t))0x0041C800)(flags);
+    ((void (__cdecl*)(uint32_t))0x0041C7E0)(flags);
 }
 bool Compose_Enabled();
-static void* AllocRenderCmd(uint32_t size, uint32_t type) {   // 0x41C9F0: edi = size, edx = type
+static void* AllocRenderCmd(uint32_t size, uint32_t type) {   // 0x41C9D0: edi = size, edx = type
     void* r;
-    uint32_t f = 0x0041C9F0;
+    uint32_t f = 0x0041C9D0;
     __asm__ volatile("call *%%ecx" : "=a"(r), "+c"(f), "+d"(type) : "D"(size) : "memory", "cc");
     return r;
 }
@@ -2726,28 +2726,28 @@ extern "C" void __cdecl Hook_ViewportEnd(uint32_t flags) {
     static int mode = -1;
     if (mode < 0) mode = Config_Int("vp_end_mode", 1);
     // 3 = merge: no end between views; all views go into one frame submission (the backend draws every
-    //     view of a frame, up to 4). 1 = end-of-list, submit, rewind. 2 = 0x41EB80. 0 = as the game.
+    //     view of a frame, up to 4). 1 = end-of-list, submit, rewind. 2 = 0x41EB60. 0 = as the game.
     if (mode == 3) { s_mergedEnd = true; return; }
     uint32_t cmd = *(uint32_t*)0x033487DC;
-    if (mode == 2) ((void (__cdecl*)(void))0x0041EB80)();
+    if (mode == 2) ((void (__cdecl*)(void))0x0041EB60)();
     if (mode == 1 && cmd) {
         *(uint32_t*)(cmd + 0x18) += 0x400;
         AllocRenderCmd(4, 0);
         *(uint32_t*)(cmd + 0x18) -= 0x400;
-        // 0x10: run this submission's 2D stage without presenting (0x43CB80 checks flags & 0x12), so the
+        // 0x10: run this submission's 2D stage without presenting (0x43CB60 checks flags & 0x12), so the
         // view's HUD is drawn and the compositor (compose.cpp) places the view
         if (Compose_Enabled()) flags |= 0x10;
         if (Compose_Enabled()) g_viewPendingFd = *(uint32_t*)0x033487D8;   // the data handed off below
     }
-    ((void (__cdecl*)(uint32_t))0x0041C800)(flags);
+    ((void (__cdecl*)(uint32_t))0x0041C7E0)(flags);
     if (mode == 1 && cmd) {
         *(uint32_t*)(cmd + 4) = 0;
         *(uint32_t*)(cmd + 8) = 0;
         *(uint32_t*)(cmd + 0xC) = 0;
         // View index (R_GenerateSortedDrawSurfs: index = 0x3509DD0++). vp_keep_view_index=1 (default): as on the
         // console (PS3 SCR_UpdateFrame 0x124BC8 submits once per local client), the index keeps counting over a
-        // frame's views; the frame start (0x41EB80) resets it. The renderer's per-frame work keyed to view 0 (the
-        // model lighting cache rotation 0x457B70 in 0x41CB80) then runs once per real frame, not once per view.
+        // frame's views; the frame start (0x41EB60) resets it. The renderer's per-frame work keyed to view 0 (the
+        // model lighting cache rotation 0x457B60 in 0x41CB60) then runs once per real frame, not once per view.
         // 0: every view is view 0 of its own frame (the old behaviour). Each frame buffer holds 4 views.
         static int keep = -1;
         if (keep < 0) keep = Config_Int("vp_keep_view_index", 1);
@@ -2758,7 +2758,7 @@ extern "C" void __cdecl Hook_ViewportEnd(uint32_t flags) {
         }
         // the handoff also ends skinning for the frame (0x3942D50 = 0: the skinned-vertex cache is not
         // mapped), so the next views' skinned models (viewmodels, players, zombies) failed to allocate.
-        // Map the new frame data's cache again, as the frame start does (0x41EB59 in 0x41EAE0).
+        // Map the new frame data's cache again, as the frame start does (0x41EB39 in 0x41EAC0).
         static int remap = -1;
         if (remap < 0) remap = Config_Int("vp_skin_remap", 1);
         if (fd && remap) {
@@ -2773,7 +2773,7 @@ extern "C" void __cdecl Hook_ViewportEnd(uint32_t flags) {
 
 // The view setup's ClearRenderTargetView (patch viewport_clear_hook, a splice: stack = ctx, rtv, color;
 // stdcall, the hook pops them). Split-screen: only the frame's first submission (flags bit 0, set by the
-// SCR_UpdateFrame end call 0x41C800(1)) clears; later views draw over it.
+// SCR_UpdateFrame end call 0x41C7E0(1)) clears; later views draw over it.
 extern "C" void __cdecl ClearBackingC(void** ctx, void* rtv, const float* color) {
     static int mode = -1;
     if (mode < 0) mode = Config_Int("vp_clear_mode", 1);
@@ -2800,15 +2800,15 @@ extern "C" unsigned char __cdecl Hook_LuiErrorReport(uint32_t dvar) {
     static int fatal = -1;
     if (fatal < 0) fatal = Config_Int("lui_errors_fatal", 0);
     if (!fatal) return 0;
-    return ((unsigned char (__cdecl*)(uint32_t))0x00755E50)(dvar);
+    return ((unsigned char (__cdecl*)(uint32_t))0x00755D70)(dvar);
 }
 
 // ---- The game's own HUD for players 2-4 (lui_per_client=1), as on the console ----
 // PS3's LUI init builds a root per active local client (UIRoot<k>, draw slot 7 - k) and T6.HUD on each; PC
-// builds root 0 only (0x935060). The root array (0x3325800, 0xB0 per controller) is relocated per controller
-// (Phase 4) and inside client k's context it is root 0, so the game's update (0x9345B0), draw (0x9315C0) and
-// view resize (0x931990 from CG_UpdateViewport) already use client k's root there. This builds it, in that
-// context, once the client is in the game: name, rect (0x931090, root in esi), slot, then "addmenu" T6.HUD.
+// builds root 0 only (0x935510). The root array (0x3325800, 0xB0 per controller) is relocated per controller
+// (Phase 4) and inside client k's context it is root 0, so the game's update (0x934A60), draw (0x931A70) and
+// view resize (0x931E40 from CG_UpdateViewport) already use client k's root there. This builds it, in that
+// context, once the client is in the game: name, rect (0x931540, root in esi), slot, then "addmenu" T6.HUD.
 static int LuiPerClient() { static int v = -1; if (v < 0) v = Config_Int("lui_per_client", 1); return v; }
 static uint8_t* LuiRootMem(int lc) {
     // inside client lc's context g_localClients[lc]'s controller reads 0: the real one is saved
@@ -2828,39 +2828,39 @@ static void LuiRootCreate(int lc) {   // inside client lc's context, main thread
     static float a[4];
     float h = (float)*(uint32_t*)0x0350430C;
     a[0] = 0; a[1] = 0; a[2] = h * *(float*)0x03504328; a[3] = h;
-    uint32_t f = 0x00931090, c = 0, d = 0;
+    uint32_t f = 0x00931540, c = 0, d = 0;
     __asm__ volatile("movl %3, %%esi\n\tpushl 12(%4)\n\tpushl 8(%4)\n\tpushl 4(%4)\n\tpushl (%4)\n\t"
                      "call *%0\n\taddl $16, %%esp"
                      : "+a"(f), "+c"(c), "+d"(d) : "b"(root), "D"(a) : "esi", "memory", "cc");
     static int slotBase = -1; if (slotBase < 0) slotBase = Config_Int("lui_root_slot", 7);   // PS3: 7 - k
     *(int*)(root + 0x80) = slotBase == 99 ? 7 - lc : slotBase;
-    ((void (__cdecl*)(uint8_t*, uint32_t, int, uint32_t))0x00930C60)(root + 0x8C, 0x00BE20D0, 0, L);
-    // CL_CGameRendering sends "first_snapshot" once per client (0x55B448; the HUD closes its loading-screen
+    ((void (__cdecl*)(uint8_t*, uint32_t, int, uint32_t))0x00931120)(root + 0x8C, 0x00BE2768, 0, L);
+    // CL_CGameRendering sends "first_snapshot" once per client (0x55B478; the HUD closes its loading-screen
     // card on it). This client's went out before its root existed: send it again, as the game does.
     typedef unsigned char (__cdecl* Ev)(const char*, const char*, uint32_t);
-    if (((Ev)0x00930360)((const char*)root + 0x8C, "first_snapshot", L)) {
-        ((void (__cdecl*)(const char*, int, uint32_t))0x0092CE40)("controller", 0, L);
-        ((void (__cdecl*)(const char*, int, uint32_t))0x0092CE00)("activateDemoStartScreen", 0, L);
-        ((void (__cdecl*)(const char*, int, uint32_t))0x0092CE00)("openHighlightStartScreen", 0, L);
-        ((void (__cdecl*)(uint32_t))0x0092A600)(L);
+    if (((Ev)0x00930820)((const char*)root + 0x8C, "first_snapshot", L)) {
+        ((void (__cdecl*)(const char*, int, uint32_t))0x0092D300)("controller", 0, L);
+        ((void (__cdecl*)(const char*, int, uint32_t))0x0092D2C0)("activateDemoStartScreen", 0, L);
+        ((void (__cdecl*)(const char*, int, uint32_t))0x0092D2C0)("openHighlightStartScreen", 0, L);
+        ((void (__cdecl*)(uint32_t))0x0092AAC0)(L);
     }
-    // The HUD's state (weapon, ammo, visibility bits, ...) comes from snapshot updates (0x94DED0): a full
-    // refresh (0x94DDC0) only on the first snapshot, changes after that. Run the full refresh now, with this
-    // client's cg (cgArray 0x105F75C in its context) and next snapshot, as 0x94DED0 does.
+    // The HUD's state (weapon, ammo, visibility bits, ...) comes from snapshot updates (0x94E370): a full
+    // refresh (0x94E260) only on the first snapshot, changes after that. Run the full refresh now, with this
+    // client's cg (cgArray 0x105F75C in its context) and next snapshot, as 0x94E370 does.
     uint8_t* cg = *(uint8_t**)0x0105F75C;
     uint8_t* ns = cg ? *(uint8_t**)(cg + 0x28) : nullptr;
     if (ns) {
         uint32_t u3 = *(uint32_t*)(cg + 0x69A8C + *(int*)(ns + 0x1B0) * 0x808);
-        ((void (__cdecl*)(int, uint8_t*, uint32_t, uint8_t*))0x0094DDC0)(0, ns + 0x10, u3, ns + 0x23B00);
+        ((void (__cdecl*)(int, uint8_t*, uint32_t, uint8_t*))0x0094E260)(0, ns + 0x10, u3, ns + 0x23B00);
     }
-    // HUD visibility bits (0x28A5F28 [lc], 64 bits, rebuilt each frame by 0x55B750): 0x94B890(lc, new, old)
+    // HUD visibility bits (0x28A5F28 [lc], 64 bits, rebuilt each frame by 0x55B780): 0x94BD30(lc, new, old)
     // sends hud_update_bit_N only for bits that changed, and this client's changed before its root existed
     // (they went to UIRootFull): the HUD's widgets stayed hidden. Send all 64 (old = complement).
     {
         uint32_t a = Reloc_Slot(0x028A5F28, lc);
         if (!a || a == 0x028A5F28) a = Reloc_Slot(0x028A5F28, 0);
         uint32_t lo = *(uint32_t*)a, hi = *(uint32_t*)(a + 4);
-        ((void (__cdecl*)(int, uint32_t, uint32_t, uint32_t, uint32_t))0x0094B890)(0, lo, hi, ~lo, ~hi);
+        ((void (__cdecl*)(int, uint32_t, uint32_t, uint32_t, uint32_t))0x0094BD30)(0, lo, hi, ~lo, ~hi);
         Log("lui: client %d visibility bits %08X %08X resent (at %08X)", lc, hi, lo, a);
     }
     // The mouse is player 1's. Every root got LUI's mouse events and hit-tested the pointer in its own view: in
@@ -2889,7 +2889,7 @@ static void LuiRootDrop(int lc) {
     uint8_t* root = LuiRootMem(lc);
     // Clear the whole root (name, rect, slot), as if it was never built, not only its active flag: the next match
     // starts a new LUI state, and with 3+ players the game's root walk at the match start found the old named root
-    // and looked up its (gone) Lua element: "attempt to index a nil value", fatal (int3 at 0x90EE97) in the second
+    // and looked up its (gone) Lua element: "attempt to index a nil value", fatal (int3 at 0x90F357) in the second
     // match. lui_root_drop_clear=0: old behaviour.
     static int clear = -1; if (clear < 0) clear = Config_Int("lui_root_drop_clear", 1);
     if (root) { if (clear) memset(root, 0, 0xB0); else root[0xAC] = 0; }
@@ -2897,8 +2897,8 @@ static void LuiRootDrop(int lc) {
 }
 // ---- Lua probe (diagnosis, lua_probe=1): runs t6mod_probe.lua (next to the exe) in the LUI VM whenever the
 // file changes (main thread, context 0, LUI lock 0x28) and logs the string it returns. Stack values are
-// {type, payload} pairs at L+0x24 (top); globals at L+0x38. 0x4F1820 pushes a string, 0x8FC8D0 indexes a
-// table, 0x911A00 is pcall(L, nargs, nresults, errfunc), 0x9015B0 converts a value to a C string.
+// {type, payload} pairs at L+0x24 (top); globals at L+0x38. 0x4F17A0 pushes a string, 0x8FCD70 indexes a
+// table, 0x911EC0 is pcall(L, nargs, nresults, errfunc), 0x901A70 converts a value to a C string.
 static void LuaProbe() {
     static int on = -1; if (on < 0) on = Config_Int("lua_probe", 0);
     if (!on || g_mainFrames % 600) return;
@@ -2914,24 +2914,24 @@ static void LuaProbe() {
     size_t n = fread(code, 1, sizeof(code) - 1, f); fclose(f); code[n] = 0;
     uint32_t L = *(uint32_t*)0x031708A0;
     if (!L) return;
-    ((void (__cdecl*)(int))0x00761070)(0x28);
+    ((void (__cdecl*)(int))0x00760E30)(0x28);
     uint32_t top0 = *(uint32_t*)(L + 0x24);
     typedef void (__cdecl* PushStr)(uint32_t, const char*, size_t);
     typedef uint64_t (__cdecl* GetT)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
-    ((PushStr)0x004F1820)(L, "loadstring", 10);
+    ((PushStr)0x004F17A0)(L, "loadstring", 10);
     uint32_t* t = (uint32_t*)(*(uint32_t*)(L + 0x24) - 8);
-    uint64_t v = ((GetT)0x008FC8D0)(L, *(uint32_t*)(L + 0x38), *(uint32_t*)(L + 0x3C), t[0], t[1]);
+    uint64_t v = ((GetT)0x008FCD70)(L, *(uint32_t*)(L + 0x38), *(uint32_t*)(L + 0x3C), t[0], t[1]);
     t[0] = (uint32_t)v; t[1] = (uint32_t)(v >> 32);
-    ((PushStr)0x004F1820)(L, code, n);
-    int r1 = ((int (__cdecl*)(uint32_t, int, int, int))0x00911A00)(L, 1, 1, 0);
-    int r2 = r1 ? -1 : ((int (__cdecl*)(uint32_t, int, int, int))0x00911A00)(L, 0, 1, 0);
+    ((PushStr)0x004F17A0)(L, code, n);
+    int r1 = ((int (__cdecl*)(uint32_t, int, int, int))0x00911EC0)(L, 1, 1, 0);
+    int r2 = r1 ? -1 : ((int (__cdecl*)(uint32_t, int, int, int))0x00911EC0)(L, 0, 1, 0);
     uint32_t top = *(uint32_t*)(L + 0x24);
-    const char* out = top > top0 ? ((const char* (__cdecl*)(uint32_t, uint32_t, int))0x009015B0)(L, top - 8, 0) : nullptr;
+    const char* out = top > top0 ? ((const char* (__cdecl*)(uint32_t, uint32_t, int))0x00901A70)(L, top - 8, 0) : nullptr;
     Log("lua probe: load %d, run %d, %u bytes of code", r1, r2, (unsigned)n);
     if (out) for (size_t o = 0, len = strlen(out); o < len; o += 900) Log("lua probe> %.900s", out + o);
     else Log("lua probe: no string result (top type %u)", top > top0 ? *(uint32_t*)(top - 8) : 0xFFFFFFFFu);
     *(uint32_t*)(L + 0x24) = top0;
-    ((void (__cdecl*)(int))0x007610B0)(0x28);
+    ((void (__cdecl*)(int))0x00760E70)(0x28);
 }
 
 // lui_event_log=1: every (context, root, event) pair, the first 3 times (patch lui_event_hook)
@@ -2970,7 +2970,7 @@ extern "C" void __cdecl SvDropLog(uint32_t cl, const char* reason, uint32_t call
 }
 extern "C" __attribute__((naked)) void Hook_SvDropEntry(void) {
     __asm__ volatile("pushal\n\tpushl 36(%esp)\n\tpushl 48(%esp)\n\tpushl 48(%esp)\n\tcall _SvDropLog\n\taddl $12, %esp\n\tpopal\n\t"
-                     "addl $4, %esp\n\tsubl $0x24, %esp\n\tpushl %ebx\n\tpushl %ebp\n\tpushl $0x006E40A5\n\tret");
+                     "addl $4, %esp\n\tsubl $0x24, %esp\n\tpushl %ebx\n\tpushl %ebp\n\tpushl $0x006E3D35\n\tret");
 }
 // CL_CGameRendering's LUI draw (patch lui_draw2_hook): as Hook_LuiDraw, the full-screen root stays client 0's
 extern "C" void __cdecl Hook_LuiDraw2(int lc) {
@@ -2978,11 +2978,11 @@ extern "C" void __cdecl Hook_LuiDraw2(int lc) {
         if (!s_luiRoot[s_cur]) return;
         int own = *(int*)0x033256E4;
         *(int*)0x033256E4 = -1;
-        ((void (__cdecl*)(int))0x009315C0)(lc);
+        ((void (__cdecl*)(int))0x00931A70)(lc);
         *(int*)0x033256E4 = own;
         return;
     }
-    ((void (__cdecl*)(int))0x009315C0)(lc);
+    ((void (__cdecl*)(int))0x00931A70)(lc);
 }
 
 // CL_CGameRendering's LUI HUD draw (patch lui_draw_hook). Client lc >= 1 has no LUI root of its own yet
@@ -2997,34 +2997,34 @@ extern "C" void __cdecl Hook_LuiDraw(int lc) {
         // owner (0x33256E4, not per controller), which would update UIRootFull once more per client
         int own = *(int*)0x033256E4;
         *(int*)0x033256E4 = -1;
-        ((void (__cdecl*)(int))0x009345B0)(lc);
+        ((void (__cdecl*)(int))0x00934A60)(lc);
         *(int*)0x033256E4 = own;
         return;
     }
     if (s_luiSplitSkip < 0) s_luiSplitSkip = Config_Int("lui_split_skip", 0);
     if (s_luiSplitSkip && SplitActive()) return;
-    ((void (__cdecl*)(int))0x009345B0)(lc);
+    ((void (__cdecl*)(int))0x00934A60)(lc);
 }
 
 // console command t6mod_connect: connect the next local client that isn't connecting yet
 // console command t6mod_menu (test): UI_SetActiveMenu(0, menu_test) (ini, re-read each time; 0xB = split-screen lobby)
 void __cdecl Cmd_T6modMenu(void) {
     int m = Config_Int("menu_test", 11);
-    int r = ((int (__cdecl*)(int, int))0x0070D370)(0, m);
+    int r = ((int (__cdecl*)(int, int))0x0070D390)(0, m);
     char line[96]; _snprintf(line, sizeof(line), "t6mod_menu: UI_SetActiveMenu(0, %d) -> %d", m, r); line[95] = 0; Say(line);
 }
-// Run our own Lua in the UI's Lua state (HavokScript): hksL_loadbuffer 0x926B20 compiles the text, the
-// protected call 0x911B50 runs it (as the LUI event dispatch 0x92A600 does). Main thread only, outside Lua.
+// Run our own Lua in the UI's Lua state (HavokScript): hksL_loadbuffer 0x926FE0 compiles the text, the
+// protected call 0x912010 runs it (as the LUI event dispatch 0x92AAC0 does). Main thread only, outside Lua.
 bool Lua_Run(const char* code, size_t len, const char* chunk) {
     uint32_t L = *(uint32_t*)0x031708A0;
     if (!L || !code) return false;
     typedef int (__cdecl* Load_t)(uint32_t, uint32_t, const char*, size_t, const char*);
     typedef int (__cdecl* PCall_t)(uint32_t, int, int, int);
     uint32_t top = *(uint32_t*)(L + 0x24);
-    int r = ((Load_t)0x00926B20)(L, *(uint32_t*)(L + 0x8) + 0x2D8, code, len, chunk);
-    if (r == 0) r = ((PCall_t)0x00911B50)(L, 0, 0, 0);
+    int r = ((Load_t)0x00926FE0)(L, *(uint32_t*)(L + 0x8) + 0x2D8, code, len, chunk);
+    if (r == 0) r = ((PCall_t)0x00912010)(L, 0, 0, 0);
     if (r != 0) {
-        ((void (__cdecl*)(const char*, uint32_t))0x009291A0)((const char*)0x00BE1724, L);   // the LUI error print
+        ((void (__cdecl*)(const char*, uint32_t))0x00929660)((const char*)0x00BE1DBC, L);   // the LUI error print
         Log("lua: %s failed (%d)", chunk, r);
     }
     *(uint32_t*)(L + 0x24) = top;
@@ -3394,7 +3394,7 @@ extern "C" void __cdecl PhysBodyResetLog(uint32_t world, uint32_t key) {
 }
 extern "C" __attribute__((naked)) void Hook_PhysBodyReset(void) {
     __asm__ volatile("pushl %ecx\n\tpushl 8(%esp)\n\tpushl %ecx\n\tcall _PhysBodyResetLog\n\taddl $8, %esp\n\t"
-                     "popl %ecx\n\tmovl $0x008CC5D0, %eax\n\tjmp *%eax");
+                     "popl %ecx\n\tmovl $0x008CCA80, %eax\n\tjmp *%eax");
 }
 extern "C" void __cdecl Hook_PhysPmoveBody(uint32_t* q, void* origin) {
     static uint32_t last[2][8];
@@ -3406,14 +3406,14 @@ extern "C" void __cdecl Hook_PhysPmoveBody(uint32_t* q, void* origin) {
         Log("physdbg: pmove body key %08X %s (ctx %d) q2 %08X [vt %08X] q3 %08X [vt %08X]", q[0], sv ? "server" : "client", s_cur,
             o2, (o2 && Mem_Readable((void*)o2, 4)) ? *(uint32_t*)o2 : 0xFFFFFFFF, o3, (o3 && Mem_Readable((void*)o3, 4)) ? *(uint32_t*)o3 : 0xFFFFFFFF);
     }
-    ((void (__cdecl*)(uint32_t*, void*))0x008CC6B0)(q, origin);
+    ((void (__cdecl*)(uint32_t*, void*))0x008CCB60)(q, origin);
 }
 
 // Client prediction for clients 1-3. The client pmove block (relocated array at 0x010639E0, 0xC70 per client)
-// holds C++ members that only a static initializer (0xAF9BD0, CRT startup) builds, for element 0: at +0x270 the
-// physics query callback (vtable 0xB1B00C) that Pmove's character body hands to the client physics world
-// (0x8CC6B0 -> 0x7B7210). In elements 1+ it stayed zero, so the first predicting client k crashed in the query
-// (0x7B7065, call through a null vtable). Same initialization for element k, once.
+// holds C++ members that only a static initializer (0xAFA1D0, CRT startup) builds, for element 0: at +0x270 the
+// physics query callback (vtable 0xB1AFFC) that Pmove's character body hands to the client physics world
+// (0x8CCB60 -> 0x7B71F0). In elements 1+ it stayed zero, so the first predicting client k crashed in the query
+// (0x7B7045, call through a null vtable). Same initialization for element k, once.
 static void PredictInit(int lc) {
     static bool done[8];
     if (lc <= 0 || lc >= 8 || done[lc]) return;
@@ -3421,12 +3421,12 @@ static void PredictInit(int lc) {
     if (!e) return;
     done[lc] = true;
     if (*(uint32_t*)(e + 0x270)) return;   // already built
-    float a = *(float*)0x00B19A9C, b = *(float*)0x00B19A98;
+    float a = *(float*)0x00B19A8C, b = *(float*)0x00B19A88;
     memset(e + 0x280, 0, 0x60);
     memset(e + 0x08, 0, 8);
     memset(e + 0x44, 0, 8);
     for (int i = 0; i < 3; i++) { ((float*)(e + 0x280))[i] = a; ((float*)(e + 0x290))[i] = b; }
-    *(uint32_t*)(e + 0x270) = 0x00B1B00C;
+    *(uint32_t*)(e + 0x270) = 0x00B1AFFC;
     *(uint32_t*)(e + 0x2F0) = 0;
     e[0x2F4] = 0;
     Log("lc%d: client pmove block %08X initialized for prediction", lc, (uint32_t)e);
@@ -3438,6 +3438,6 @@ extern "C" unsigned char __cdecl Hook_PredictSync(uint32_t dvar) {
     if (predict < 0) predict = Config_Int("lc_predict", 1);
     if (s_cur != 0 && !predict) return 1;
     if (s_cur != 0) PredictInit(s_cur);
-    return ((unsigned char (__cdecl*)(uint32_t))0x00755E50)(dvar);
+    return ((unsigned char (__cdecl*)(uint32_t))0x00755D70)(dvar);
 }
 
