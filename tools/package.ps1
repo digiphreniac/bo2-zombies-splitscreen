@@ -10,11 +10,10 @@ if (-not (Test-Path $dll)) { throw "Build the DLL first: VERSION=$Version bash m
 $name = "bo2-zombies-splitscreen-$Version"
 $stage = "$root\dist\$name"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
-New-Item -ItemType Directory -Force "$stage\game-files\t6mod_scripts", "$stage\windows", "$stage\steamos" | Out-Null
+New-Item -ItemType Directory -Force "$stage\game-files\t6mod_scripts", "$stage\windows" | Out-Null
 Copy-Item $dll, "$root\mod\t6mod.ini" "$stage\game-files\"
 Copy-Item "$root\mod\scripts\compiled\t6\*" "$stage\game-files\t6mod_scripts\" -Recurse
 Copy-Item "$root\windows\*.ps1" "$stage\windows\"
-Copy-Item "$root\steamos\*.sh" "$stage\steamos\"
 Copy-Item "$root\Install.bat", "$root\Play.bat", "$root\README.md", "$root\LICENSE" $stage
 $zip = "$root\dist\$name.zip"
 if (Test-Path $zip) { Remove-Item $zip }

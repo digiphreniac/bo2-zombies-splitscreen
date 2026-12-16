@@ -2,8 +2,8 @@
 
 A mod that adds console-style split-screen for **Call of Duty: Black Ops II Zombies** on PC. 1 to 4 players on one screen.
 
-- **Windows:** tested.
-- **SteamOS**: not tested yet - actively working on this
+- **Windows only.** The mod is built and tested for Windows. SteamOS and other Linux systems (Steam Deck, Proton)
+  are not supported: there is no installer for them and controllers were not made to work there.
 - **Game version:** made for the Steam version of **10 December 2026** (Steam build 26246213), the current one at
   the time of this release. The mod is tied to one exact version of the game: on any other version it stays off
   and the game runs without split-screen. After a game update, wait for a new mod release. (Mod 0.1.x was for
@@ -13,6 +13,7 @@ A mod that adds console-style split-screen for **Call of Duty: Black Ops II Zomb
 
 ## What you need
 
+- A Windows PC.
 - Your own copy of *Call of Duty: Black Ops II* on Steam.
 - Steam set up so you can use **offline mode**.
 - One controller per player.
@@ -65,13 +66,11 @@ The first controller to press A at the menu is player 1, the next one is player 
 
 
 
-### SteamOS
-SteamOS and SteamDeck support is coming soon.
 
 
 ## Settings
 
-Settings live in `t6mod.ini` next to the game (`C:\Games\bo2-splitscreen` on Windows). Most can stay as they
+Settings live in `t6mod.ini` next to the game (`C:\Games\bo2-splitscreen`). Most can stay as they
 are. Useful ones:
 
 | Setting                          | Default    | What it does                                                                 |
@@ -86,12 +85,12 @@ are. Useful ones:
 
 - **"Steam must be offline" message and the game closes**: Steam is online. Switch Steam to offline mode and
   start again. The game also closes if Steam does not answer within two minutes.
-- **A controller does nothing**: PlayStation controller on Windows? Open DS4Windows before starting the game.
+- **A controller does nothing**: PlayStation controller? Open DS4Windows before starting the game.
   Otherwise press A on it at the main menu to join.
 - **The game starts but there is no split-screen**: either the game is not the version this mod release was
   made for (see **Game version** at the top; `t6mod.log` then says "this is not the game version it was made
-  for"), or the mod is not loaded. On Windows start the game with
-  `Play.bat` (not from Steam). On SteamOS check the Launch Options line.
+  for"), or the mod is not loaded. Start the game with
+  `Play.bat` (not from Steam).
 - **Anything else**: `t6mod.log` in the game folder says what the mod did. Please attach it to an issue.
 
 
