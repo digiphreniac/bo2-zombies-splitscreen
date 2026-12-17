@@ -60,6 +60,10 @@ To play with Playstation/Dualshock controllers on Windows, you must use [DS4Wind
 5. Any player can press **START**/**Options** to pause. Every player gets their own menu, including their own
    **Options** for look sensitivity, inverted look, vibration and button layout.
 
+Each controller vibrates for its own player. A controller's buttons are changed in that player's own pause menu,
+under **Options** → **Controls**: the game offers a choice of ready-made button layouts and stick layouts for
+controllers (it has no "press a button to assign it" screen for them; that one is for the keyboard).
+
 The first controller to press A at the menu is player 1, the next one is player 2, and so on.
 
 **Uninstall**: delete the `C:\Games\bo2-splitscreen` folder. Your Steam copy of the game was never changed.
@@ -91,9 +95,19 @@ are. Useful ones:
   made for (see **Game version** at the top; `t6mod.log` then says "this is not the game version it was made
   for"), or the mod is not loaded. Start the game with
   `Play.bat` (not from Steam).
+- **Stutter or slow frames**: `t6mod.log` gets a `perf:` line for every 10 seconds in which a frame took longer
+  than 50 ms. On a handheld, check its power mode and whether it is plugged in.
 - **Anything else**: `t6mod.log` in the game folder says what the mod did. Please attach it to an issue.
 
 
+
+## Known issues
+
+- With two players, the "Round" text shown for a few seconds at the start of a match stands a little right of
+  the centre in player 2's view.
+- A report of player 1's HUD (ammo, points, round) missing after a long pause during which the display was
+  unplugged or its resolution changed. Not reproduced so far; if it happens, please attach `t6mod.log` to an
+  issue.
 
 ## Disclaimers
 

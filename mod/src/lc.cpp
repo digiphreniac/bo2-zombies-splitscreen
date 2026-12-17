@@ -73,6 +73,13 @@ int Lc_Max() { return s_max; }
 // client 0's block (element 0) of kBlocks[i], also while another client's context is active (diagnostics)
 uint32_t Lc_Block0(int i) { return s_cur ? s_blk[i] : *(uint32_t*)kBlocks[i].ptr; }
 int Ctx_Current() { return s_cur; }
+// In context lc the game's "pad 0" is client lc's controller (its entry reads controller 0: the real index is
+// in s_saved[1]).
+int Ctx_PadSlot() {
+    if (!s_cur) return 0;
+    int c = (int)s_saved[1];
+    return (c < 0 || c > 3) ? s_cur : c;
+}
 
 // The DObj pool (animated models: players, zombies, weapons, props) is one pool of 2047 for the whole game:
 // server entities and every local client's entities take their DObjs from it (alloc 0x6CA6A0, free count
@@ -615,6 +622,9 @@ static void FxSwap(int lc) {   // called with the old context left and s_fx0 hol
     }
 }
 
+// perf log (shot.cpp PerfTick): time the main thread spent waiting for the renderer before a context switch
+uint64_t g_perfCtxWaitTicks = 0;
+unsigned g_perfCtxTimeouts = 0;
 bool Ctx_Set(int lc) {
     if (s_max < 2 || lc < 0 || lc >= s_max) return false;
     if (lc == s_cur) return true;
@@ -628,18 +638,21 @@ bool Ctx_Set(int lc) {
     // (crash 0x7CA27C): first wait until the render thread has drawn the last submitted view (Hook_Rb2D).
     if (waitJobs && GetCurrentThreadId() == g_mainTid) {
         DWORD t0 = GetTickCount();
+        LARGE_INTEGER q0; QueryPerformanceCounter(&q0);
         while (g_viewPendingFd) {
             if (GetTickCount() - t0 > 250) {
                 static int warned; if (warned++ < 5) Log("ctx: render thread did not finish view data %08X in 250 ms", g_viewPendingFd);
-                g_viewPendingFd = 0; break;
+                g_viewPendingFd = 0; g_perfCtxTimeouts++; break;
             }
             Sleep(0);
         }
         int spins = 0;
         while (!((int (__cdecl*)(void))0x00752F70)()) {
             Sleep(0);
-            if (++spins > 200000) { static int w; if (w++ < 5) Log("ctx: render jobs still busy after %d spins", spins); break; }
+            if (++spins > 200000) { static int w; if (w++ < 5) Log("ctx: render jobs still busy after %d spins", spins); g_perfCtxTimeouts++; break; }
         }
+        LARGE_INTEGER q1; QueryPerformanceCounter(&q1);
+        g_perfCtxWaitTicks += (uint64_t)(q1.QuadPart - q0.QuadPart);
         if (s_lastViewLc >= 0) { SkelStat(s_lastViewLc); s_lastViewLc = -1; }
     }
     uint32_t c = 0;
@@ -1525,6 +1538,8 @@ static void PauseRequests(void) {
 // -> usercmd buttons2 0x2000 -> the server "uses" the trigger, 0x677380) instead of a tap-to-reload, so player
 // 2-4 couldn't reload next to a barrier or a build table. That second pass is skipped.
 static bool s_inPassDone[8];
+static const uint32_t kClRumble = 0x0055B730;   // client 0's vibration update (called from the frame at 0x6C6FC1)
+static int PadRumbleOn() { static int v = -1; if (v < 0) v = Config_Int("pad_rumble_all", 1); return v; }
 extern "C" void __cdecl Hook_InFrame(void) {
     if (s_cur != 0) {
         int k = s_cur & 7;
@@ -1536,10 +1551,20 @@ extern "C" void __cdecl Hook_InFrame(void) {
     s_inFrames++;
     memset(s_inPassDone, 0, sizeof(s_inPassDone));
     if (Pads_Count() < 2) return;   // client 1's pad is only polled with feature pads
+    static bool rumbled[8];
+    void XInput_StopRumble(int slot);
     for (int lc = 1; lc < s_max; lc++) {
-        if (!Joined(lc)) continue;
+        if (!Joined(lc)) {
+            if (rumbled[lc]) { rumbled[lc] = false; XInput_StopRumble((int)Controller(lc)); }
+            continue;
+        }
         if (!Ctx_Set(lc)) continue;
         ((void (__cdecl*)(void))kInputFrame)();
+        // Vibration: the game sends it once a frame for client 0 only (kClRumble: the controller of local client 0,
+        // while that client is in the game and not paused; otherwise it stops the motors). The strengths are
+        // per controller slot already, set by each client's own game frame. The same call in client lc's context
+        // sends them to its controller (main.cpp maps the context's "pad 0" to that player's controller).
+        if (PadRumbleOn()) { ((void (__cdecl*)(void))kClRumble)(); rumbled[lc] = true; }
         Ctx_Set(0);
         s_inPassDone[lc] = true;
         s_ctxFrames++;

@@ -61,6 +61,27 @@ bool GPadEnabled() {
     return dv && ((char (__cdecl*)(uint32_t))kDvarGetBool)(dv) != 0;
 }
 
+// The game reads controllers only while its "gamepad" option is on (dvar gpad_enabled, off on a new profile):
+// with it off, pad 0 reads as not connected and so does every pad the mod polls, so a controller did nothing in
+// the menus or the game until the option was switched on some other way. Split-screen needs controllers: once a
+// controller has taken a player slot (or a test pad stands in for one), the option is kept on.
+void EnsureGPadEnabled() {
+    uint32_t dv = *(uint32_t*)kDvarGPadEnabled;
+    if (!dv || *(uint8_t*)(dv + t6::DVAR_VALUE_OFS)) return;
+    static DWORD next = 0;
+    DWORD now = GetTickCount();
+    if (now < next) return;
+    next = now + 500;
+    bool any = false;
+    uint8_t caps[20];
+    for (int k = 0; k < 4 && !any; k++) any = Proxy_XInputGetCapabilities((DWORD)k, 1, caps) == 0;   // a player slot has a controller
+    if (!any) return;
+    // as the game's own "Enable gamepad" option does: the setting, then the controller's button layout
+    t6::Cbuf_AddText(0, "set gpad_enabled 1\nexeccontrollerbindings\n");
+    static int times = 0;
+    if (times++ < 3) Log("pads: the game's gamepad option was off: switched on (a controller has joined)");
+}
+
 void UpdatePad(int pad) {
     uint8_t* s = Slot(pad);
     if (!s) return;
@@ -364,6 +385,7 @@ extern "C" void __cdecl Hook_GPadUpdate(void) {
     XInput_Probe();
     // pad_claim: a controller that just pressed A/START took a player slot; read that slot this frame
     unsigned claimed = XInput_ClaimScan(s_count);
+    EnsureGPadEnabled();
     for (int p = 1; p < kMaxPads; p++) if (claimed & (1u << p)) s_nextProbe[p] = 0;
     ((void (__cdecl*)(void))kGPadUpdateState)();
     s_updates++;

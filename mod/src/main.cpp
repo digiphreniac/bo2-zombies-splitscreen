@@ -12,7 +12,7 @@
 #include <string.h>
 
 #ifndef T6MOD_VERSION
-#define T6MOD_VERSION "0.2.0"
+#define T6MOD_VERSION "0.2.1"
 #endif
 
 // The game version the address tables in this build were made for (patches.json, the *_gen.h files).
@@ -50,6 +50,7 @@ static void ModStart(const char* via) {
     }
     Reloc_Apply();       // before the patch table: it verifies .text fields against the original bytes
     Pads_Init();
+    { void XInput_HookGame(); XInput_HookGame(); }
     Lc_Init();
     Scripts_Init();
     Patches_ApplyAll();
@@ -154,6 +155,58 @@ static FARPROC Real(const char* name) {
 
 #include <stdio.h>
 #define ERR_NC 1167 /* ERROR_DEVICE_NOT_CONNECTED */
+// The DLL's exports for the three functions the game imports are plain forwarders to the system XInput. Other
+// programs patch these exports in place (Steam's overlay and Steam Input do, to supply their own controllers,
+// and may answer without running the code behind them): with the mod's player-slot logic behind the exports it
+// was skipped whenever that happened (player 1's slot read whatever is on port 0, a controller that pressed A
+// first did not become player 1, ...). The slot logic is in the Proxy_ functions below: the game's import table
+// is pointed at those (XInput_HookGame), and they read the controllers through these exports, so what such a
+// program supplies still arrives.
+extern "C" {
+__attribute__((noinline)) DWORD WINAPI Export_XInputGetState(DWORD i, void* s) {
+    static FARPROC f = Real("XInputGetState");
+    return f ? ((DWORD (WINAPI*)(DWORD, void*))f)(i, s) : ERR_NC;
+}
+__attribute__((noinline)) DWORD WINAPI Export_XInputSetState(DWORD i, void* v) {
+    static FARPROC f = Real("XInputSetState");
+    return f ? ((DWORD (WINAPI*)(DWORD, void*))f)(i, v) : ERR_NC;
+}
+__attribute__((noinline)) DWORD WINAPI Export_XInputGetCapabilities(DWORD i, DWORD fl, void* c) {
+    static FARPROC f = Real("XInputGetCapabilities");
+    return f ? ((DWORD (WINAPI*)(DWORD, DWORD, void*))f)(i, fl, c) : ERR_NC;
+}
+DWORD WINAPI Proxy_XInputGetState(DWORD i, void* s);
+DWORD WINAPI Proxy_XInputSetState(DWORD i, void* v);
+DWORD WINAPI Proxy_XInputGetCapabilities(DWORD i, DWORD fl, void* c);
+}
+// the game imports XInput by ordinal: 2 GetState, 3 SetState, 4 GetCapabilities
+void XInput_HookGame() {
+    unsigned char* base = (unsigned char*)GetModuleHandleA(nullptr);
+    IMAGE_NT_HEADERS* nt = (IMAGE_NT_HEADERS*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew);
+    IMAGE_DATA_DIRECTORY dd = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    int done = 0;
+    for (IMAGE_IMPORT_DESCRIPTOR* d = (IMAGE_IMPORT_DESCRIPTOR*)(base + dd.VirtualAddress); dd.VirtualAddress && d->Name; d++) {
+        if (_strnicmp((const char*)(base + d->Name), "xinput", 6)) continue;
+        IMAGE_THUNK_DATA* names = (IMAGE_THUNK_DATA*)(base + (d->OriginalFirstThunk ? d->OriginalFirstThunk : d->FirstThunk));
+        IMAGE_THUNK_DATA* iat = (IMAGE_THUNK_DATA*)(base + d->FirstThunk);
+        for (; names->u1.AddressOfData; names++, iat++) {
+            void* to = nullptr;
+            if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal)) {
+                DWORD o = IMAGE_ORDINAL(names->u1.Ordinal);
+                to = o == 2 ? (void*)Proxy_XInputGetState : o == 3 ? (void*)Proxy_XInputSetState : o == 4 ? (void*)Proxy_XInputGetCapabilities : nullptr;
+            } else {
+                const char* fn = ((IMAGE_IMPORT_BY_NAME*)(base + names->u1.AddressOfData))->Name;
+                to = !strcmp(fn, "XInputGetState") ? (void*)Proxy_XInputGetState : !strcmp(fn, "XInputSetState") ? (void*)Proxy_XInputSetState
+                   : !strcmp(fn, "XInputGetCapabilities") ? (void*)Proxy_XInputGetCapabilities : nullptr;
+            }
+            if (to && Iat_Set((void**)&iat->u1.Function, to)) done++;
+        }
+    }
+    const unsigned char* b = (const unsigned char*)Export_XInputGetState;
+    Log("pads: the game's %d controller calls go to the mod directly%s", done,
+        (b[0] == 0xE9 || b[0] == 0xE8 || b[0] == 0xFF) ? " (another program, e.g. Steam's overlay, has patched the DLL's exports)" : "");
+}
+extern "C" DWORD WINAPI Proxy_XInputGetState(DWORD i, void* s);
 extern "C" DWORD WINAPI Proxy_XInputGetState(DWORD i, void* s);
 // pad_probe=1 (debug, e.g. Steam Input): every few seconds log what each loaded XInput DLL reports for pads
 // 0-3 and the first bytes of its XInputGetState (a jump there means something, e.g. Steam's overlay, hooked it)
@@ -231,10 +284,7 @@ static volatile int s_slotPhys[4] = {-1, -1, -1, -1};   // player slot -> XInput
 static DWORD s_slotLost[4];                               // when the slot's controller was first seen gone (0 = present)
 static DWORD s_physNextProbe[4];
 static WORD s_physLast[4];
-static DWORD RealGetState(DWORD i, void* s) {
-    static FARPROC f = Real("XInputGetState");
-    return f ? ((DWORD (WINAPI*)(DWORD, void*))f)(i, s) : ERR_NC;
-}
+static DWORD RealGetState(DWORD i, void* s) { return Export_XInputGetState(i, s); }
 static void NoteSlot(int slot, bool ok) {
     if (slot < 0 || slot > 3 || s_slotPhys[slot] < 0) return;
     if (ok) { s_slotLost[slot] = 0; return; }
@@ -326,19 +376,32 @@ DWORD WINAPI Proxy_XInputGetState(DWORD i, void* s) {
     if (PadClaim()) NoteSlot((int)slot, r == 0);
     return r;
 }
+// Vibration. Inside a player's context the game says "pad 0" and means that player's controller.
+static WORD s_rumble[4][2];
 DWORD WINAPI Proxy_XInputSetState(DWORD i, void* v) {
-    static FARPROC f = Real("XInputSetState");
+    if (i == 0 && Ctx_Current() != 0) i = (DWORD)Ctx_PadSlot();
+    if (i < 4 && v) {
+        WORD l = ((WORD*)v)[0], r = ((WORD*)v)[1];
+        s_rumble[i][0] = l; s_rumble[i][1] = r;
+    }
     if (!Port(i)) return ERR_NC;
-    return f ? ((DWORD (WINAPI*)(DWORD, void*))f)(i, v) : ERR_NC;
+    return Export_XInputSetState(i, v);
+}
+// a player left: stop that controller's motors
+void XInput_StopRumble(int slot) {
+    if (slot < 0 || slot > 3 || !(s_rumble[slot][0] | s_rumble[slot][1])) return;
+    WORD z[2] = {0, 0};
+    DWORD i = (DWORD)slot;
+    s_rumble[slot][0] = s_rumble[slot][1] = 0;
+    if (Port(i)) Export_XInputSetState(i, z);
 }
 DWORD WINAPI Proxy_XInputGetCapabilities(DWORD i, DWORD fl, void* c) {
-    static FARPROC f = Real("XInputGetCapabilities");
     if (FakeP1(i, nullptr)) {   // a wired gamepad
         if (c) { memset(c, 0, 20); ((unsigned char*)c)[0] = 1; ((unsigned char*)c)[1] = 1; }
         return 0;
     }
     if (!Port(i)) return ERR_NC;
-    return f ? ((DWORD (WINAPI*)(DWORD, DWORD, void*))f)(i, fl, c) : ERR_NC;
+    return Export_XInputGetCapabilities(i, fl, c);
 }
 void WINAPI Proxy_XInputEnable(BOOL e) {
     static FARPROC f = Real("XInputEnable");

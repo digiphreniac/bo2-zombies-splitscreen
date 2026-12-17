@@ -1,8 +1,8 @@
 LIBRARY xinput1_3
 EXPORTS
-    XInputGetState                  = Proxy_XInputGetState                  @2
-    XInputSetState                  = Proxy_XInputSetState                  @3
-    XInputGetCapabilities           = Proxy_XInputGetCapabilities           @4
+    XInputGetState                  = Export_XInputGetState                  @2
+    XInputSetState                  = Export_XInputSetState                  @3
+    XInputGetCapabilities           = Export_XInputGetCapabilities           @4
     XInputEnable                    = Proxy_XInputEnable                    @5
     XInputGetDSoundAudioDeviceGuids = Proxy_XInputGetDSoundAudioDeviceGuids @6
     XInputGetBatteryInformation     = Proxy_XInputGetBatteryInformation     @7

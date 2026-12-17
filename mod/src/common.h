@@ -48,6 +48,7 @@ void Lc_Init();                              // after Reloc_Apply: raise the one
 int Lc_Max();                                // 1 unless feature lc is on
 bool Ctx_Set(int lc);                        // code sees client lc (and its controller) as client 0; Ctx_Set(0) undoes it
 int Ctx_Current();                           // client the code sees as client 0 now
+int Ctx_PadSlot();                           // the controller slot the code sees as pad 0 now (0 outside a context)
 bool Lc_Connected(int lc);                  // client lc (1-3) joined and in the game
 uint32_t Lc_Block0(int i);                  // block i (0 = cg) of client 0, whatever the context
 void __cdecl Cmd_T6modCtx(void);

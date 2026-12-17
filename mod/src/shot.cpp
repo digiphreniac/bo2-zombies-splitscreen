@@ -271,7 +271,40 @@ static void RecFrame(IDXGISwapChain* sc) {
     bb->Release();
 }
 
+// perf_log (default 1): the time between frames. Every 10 s in which a frame took over 50 ms, one log line:
+// frame count and average, the worst frame, how many were slow, and how long the mod's context switches waited
+// for the renderer. 2 = a line every 10 s, 0 = off. (Loading a map gives long frames too.)
+extern uint64_t g_perfCtxWaitTicks;
+extern unsigned g_perfCtxTimeouts;
+static void PerfTick() {
+    static int mode = -1;
+    if (mode < 0) mode = Config_Int("perf_log", 1);
+    if (!mode) return;
+    static LARGE_INTEGER freq, last;
+    static int n, over50, over100;
+    static double worst, sum;
+    static DWORD t0;
+    static uint64_t waitAt; static unsigned toAt;
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    if (!freq.QuadPart) { QueryPerformanceFrequency(&freq); last = now; t0 = GetTickCount(); return; }
+    double ms = (double)(now.QuadPart - last.QuadPart) * 1000.0 / (double)freq.QuadPart;
+    last = now;
+    n++; sum += ms;
+    if (ms > worst) worst = ms;
+    if (ms > 50) over50++;
+    if (ms > 100) over100++;
+    if (GetTickCount() - t0 < 10000) return;
+    if (mode == 2 || over50)
+        Log("perf: %d frames in 10 s (average %.1f ms), worst %.0f ms, %d over 50 ms, %d over 100 ms; waited for the renderer %.0f ms, %u timeout(s)",
+            n, n ? sum / n : 0.0, worst, over50, over100,
+            (double)(g_perfCtxWaitTicks - waitAt) * 1000.0 / (double)freq.QuadPart, g_perfCtxTimeouts - toAt);
+    n = over50 = over100 = 0; worst = sum = 0; t0 = GetTickCount();
+    waitAt = g_perfCtxWaitTicks; toAt = g_perfCtxTimeouts;
+}
+
 extern "C" HRESULT __cdecl PresentC(IDXGISwapChain* sc, UINT sync, UINT flags) {
+    PerfTick();
     if (s_bbPending && InterlockedExchange(&s_bbPending, 0)) SaveBackbuffer(sc);
     RecFrame(sc);
     return sc->Present(sync, flags);
